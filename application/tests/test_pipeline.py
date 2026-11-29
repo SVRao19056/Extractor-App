@@ -220,7 +220,12 @@ class RejectionTests(Base):
         r = e.run(str(e.inbox / ".." / "outside.xlsx"))
         self.assertEqual(r.code, "E-FILE-PATH")
         link = e.inbox / "link.xlsx"
-        link.symlink_to(outside)
+        try:
+            link.symlink_to(outside)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("symlink creation requires Windows developer mode or elevated privileges")
+            raise
         self.assertEqual(e.run("link.xlsx").code, "E-FILE-PATH")
         self.assertEqual(e.run("missing.xlsx").code, "E-FILE-PATH")
         self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
@@ -301,13 +306,13 @@ class ConfigTests(Base):
         """A new region, currency and profile need only files, no code (ADR-05)."""
         e = Env(region="US", currency="USD", profile="us_test_v1")
         self.addCleanup(e.cleanup)
-        prof = (PROJECT / "profiles" / "pt_montepio_v1.toml").read_text()
+        prof = (PROJECT / "profiles" / "pt_montepio_v1.toml").read_text(encoding="utf-8")
         prof = (prof.replace('id = "pt_montepio_v1"', 'id = "us_test_v1"').replace('["PT"]', '["US"]')
                 .replace('["EUR"]', '["USD"]').replace('decimal_separator    = ","', 'decimal_separator    = "."')
                 .replace('thousands_separators = [".", " ", "\\u00a0", "\\u202f"]', 'thousands_separators = [","]')
                 .replace('day_first            = true', 'day_first            = false')
                 .replace('"%d-%m-%Y", "%d/%m/%Y"', '"%m/%d/%Y"').replace("Europe/Lisbon", "America/New_York"))
-        (e.cfg / "profiles" / "us_test_v1.toml").write_text(prof)
+        (e.cfg / "profiles" / "us_test_v1.toml").write_text(prof, encoding="utf-8")
         (e.cfg / "regions" / "US.toml").write_text(
             'schema_version = 1\n[region]\ncode = "US"\nversion = "0.0.1"\nusual_currencies = ["USD"]\n')
         ctx = e.context()
@@ -319,7 +324,7 @@ class ConfigTests(Base):
         e = Env(currency="USD")
         self.addCleanup(e.cleanup)
         p = e.cfg / "profiles" / "pt_montepio_v1.toml"
-        p.write_text(p.read_text().replace('supported_currencies = ["EUR"]', 'supported_currencies = ["EUR", "USD"]'))
+        p.write_text(p.read_text(encoding="utf-8").replace('supported_currencies = ["EUR"]', 'supported_currencies = ["EUR", "USD"]'), encoding="utf-8")
         self.assertEqual(e.context().warnings, ("W-CFG-UNUSUAL-CURRENCY",))
 
     def test_user_layer_allow_list(self):  # T-10, SEC-10
@@ -388,19 +393,19 @@ class ConfigTests(Base):
         e = Env()
         self.addCleanup(e.cleanup)
         dev = e.cfg / "settings" / "dev.toml"
-        pg = lambda host, ssl: dev.write_text(dev.read_text().split("[database]")[0] + f'''[database]
+        pg = lambda host, ssl: dev.write_text(dev.read_text(encoding="utf-8").split("[database]")[0] + f'''[database]
 driver = "postgres"
 host = "{host}"
 dbname = "x"
 user = "u"
 sslmode = "{ssl}"
 [files]
-inbox = "{e.inbox}"
-quarantine = "{e.quarantine}"
+inbox = "{e.inbox.as_posix()}"
+quarantine = "{e.quarantine.as_posix()}"
 after_success = "keep"
 [pii]
 allow_flag_only = true
-''')
+''', encoding="utf-8")
         pg("db.example.com", "disable")
         with self.assertRaises(BseError):
             e.settings()

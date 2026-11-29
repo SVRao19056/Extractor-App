@@ -87,11 +87,11 @@ class Env:
 name = "dev"
 [database]
 driver = "sqlite"
-path = "{self.db}"
+path = "{self.db.as_posix()}"
 [files]
-inbox = "{self.inbox}"
-quarantine = "{self.quarantine}"
-archive = "{self.tmp / 'processed'}"
+inbox = "{self.inbox.as_posix()}"
+quarantine = "{self.quarantine.as_posix()}"
+archive = "{(self.tmp / 'processed').as_posix()}"
 after_success = "keep"
 [pii]
 allow_flag_only = true
@@ -117,7 +117,7 @@ currency = "{currency}"
 profile = "{profile}"
 [pii]
 {'action = "' + pii_action + '"' if pii_action else ''}
-rules_file = "{rules}"
+rules_file = "{rules.as_posix()}"
 {'[limits]' if lim else ''}
 {lim}
 {extra_user}

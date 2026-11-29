@@ -1,6 +1,10 @@
 import os
 import sys
 import unittest
+import io
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 from decimal import Decimal
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -221,6 +225,133 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         rules = builtin_rules() + region_rules(pack)
         out = PiiScanner(rules, self.hasher).scan("TRF. FULANO DE TAL")
         self.assertTrue(out.text.startswith("TRF. [PII:PERSON_NAME:"))
+
+
+class CliTests(unittest.TestCase):
+    def test_report_and_load(self):
+        import bse.cli as cli
+        err = BseError("E-CFG-MISSING", "missing")
+        stderr = io.StringIO()
+        with patch("sys.stderr", stderr):
+            cli._report(err)
+        self.assertIn("status=REJECTED code=E-CFG-MISSING detail=missing", stderr.getvalue())
+
+        settings = SimpleNamespace(logging={"level": "DEBUG"})
+        args = SimpleNamespace(env="dev", user_settings="/tmp/user.toml")
+        with patch.object(cli, "load_settings", return_value=settings) as load, patch.object(cli.logs, "configure") as configure:
+            self.assertIs(cli._load(args), settings)
+        load.assert_called_once_with(env="dev", user_path="/tmp/user.toml")
+        configure.assert_called_once_with("DEBUG")
+
+    def test_extract_success_and_errors(self):
+        import bse.cli as cli
+        args = SimpleNamespace(env="dev", user_settings=None, file="statement.xlsx", dry_run=True)
+        settings = SimpleNamespace(database={"driver": "sqlite", "path": "test.sqlite3"})
+        ctx = object()
+        result = SimpleNamespace(summary=lambda: "extraction OK", exit_code=0)
+        stdout = io.StringIO()
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "build_context", return_value=ctx), \
+             patch.object(cli, "run_extract", return_value=result), patch("sys.stdout", stdout):
+            self.assertEqual(cli.cmd_extract(args), 0)
+        self.assertIn("extraction OK", stdout.getvalue())
+
+        with patch.object(cli, "_load", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.cmd_extract(args), BseError("E-CFG-MISSING").exit_code)
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "build_context", side_effect=BseError("E-CFG-NOT-ALLOWED")), \
+             patch.object(cli, "_best_effort_audit"), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.cmd_extract(args), BseError("E-CFG-NOT-ALLOWED").exit_code)
+
+    def test_settings_validate_and_show(self):
+        import bse.cli as cli
+        args = SimpleNamespace(env="dev", user_settings=None)
+        settings = SimpleNamespace(
+            env="dev", warnings=[], logging={"level": "INFO"},
+            public_dict=lambda: {"database": {"driver": "sqlite"}}, user_rules_file="rules.toml",
+        )
+        ctx = SimpleNamespace(
+            region_code="PT", currency=SimpleNamespace(code="EUR", exponent=2),
+            profile=SimpleNamespace(profile_id="pt_montepio_v1", version="1"),
+            warnings=[], region_pack=SimpleNamespace(rules=[]),
+            locale=SimpleNamespace(language="pt-PT", timezone="Europe/Lisbon"),
+        )
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "build_context", return_value=ctx), \
+             patch.object(cli, "builtin_rules", return_value=[]), patch.object(cli, "region_rules", return_value=[]), \
+             patch.object(cli, "user_rules", return_value=[]), patch("sys.stdout", io.StringIO()):
+            self.assertEqual(cli.cmd_settings_validate(args), 0)
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "build_context", return_value=ctx), \
+             patch("sys.stdout", io.StringIO()):
+            self.assertEqual(cli.cmd_settings_show(args), 0)
+
+    def test_audit_and_migration_commands(self):
+        import bse.cli as cli
+        args = SimpleNamespace(env="dev", user_settings=None)
+        settings = SimpleNamespace(database={"driver": "sqlite", "path": "test.sqlite3"}, env="dev")
+        repo = Mock()
+        repo.migrate.return_value = ["0001_core"]
+        keys = SimpleNamespace(audit_key=b"key")
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "load_keys", return_value=keys), \
+             patch.object(cli, "open_repository", return_value=repo), patch.object(cli, "AuditLogger") as audit, \
+             patch("sys.stdout", io.StringIO()):
+            audit.return_value.verify_chain.return_value = (None, 3)
+            self.assertEqual(cli.cmd_audit_verify(args), 0)
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "open_repository", return_value=repo), \
+             patch("sys.stdout", io.StringIO()):
+            self.assertEqual(cli.cmd_db_migrate(args), 0)
+
+    def test_audit_broken_and_bse_errors(self):
+        import bse.cli as cli
+        args = SimpleNamespace(env="dev", user_settings=None)
+        settings = SimpleNamespace(database={"driver": "sqlite", "path": "test.sqlite3"})
+        repo = Mock()
+        keys = SimpleNamespace(audit_key=b"key")
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "load_keys", return_value=keys), \
+             patch.object(cli, "open_repository", return_value=repo), patch.object(cli, "AuditLogger") as audit, \
+             patch("sys.stderr", io.StringIO()):
+            audit.return_value.verify_chain.return_value = (7, 9)
+            self.assertEqual(cli.cmd_audit_verify(args), 5)
+        with patch.object(cli, "_load", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.cmd_audit_verify(args), BseError("E-CFG-MISSING").exit_code)
+
+    def test_keys_init_and_main_dispatch(self):
+        import bse.cli as cli
+        import tempfile
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"BSE_KEY_DIR": td}, clear=False):
+            args = SimpleNamespace(env="dev", force=False)
+            self.assertEqual(cli.cmd_keys_init(args), 0)
+            self.assertEqual(cli.cmd_keys_init(args), 2)
+            args.force = True
+            self.assertEqual(cli.cmd_keys_init(args), 0)
+            args.env = "prod"
+            self.assertEqual(cli.cmd_keys_init(args), 2)
+
+        with patch.object(cli, "cmd_extract", return_value=0) as extract:
+            self.assertEqual(cli.main(["extract", "statement.xlsx"]), 0)
+            extract.assert_called_once()
+        with patch.object(cli, "cmd_extract", side_effect=ValueError("boom")), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.main(["extract", "statement.xlsx"]), 1)
+        with patch.object(cli, "cmd_extract", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
+            self.assertEqual(cli.main(["extract", "statement.xlsx"]), BseError("E-CFG-MISSING").exit_code)
+
+    def test_best_effort_audit_and_entrypoint(self):
+        import bse.cli as cli
+        settings = SimpleNamespace(
+            database={"driver": "sqlite", "path": "test.sqlite3"}, env="dev",
+            source={"region": "PT", "currency": "EUR", "profile_id": "pt_montepio_v1"},
+        )
+        repo = Mock()
+        keys = SimpleNamespace(audit_key=b"key")
+        with patch.object(cli, "load_keys", return_value=keys), patch.object(cli, "open_repository", return_value=repo), \
+             patch.object(cli, "AuditLogger") as audit:
+            cli._best_effort_audit(settings, BseError("E-CFG-NOT-ALLOWED"))
+            audit.return_value.event.assert_called_once()
+        with patch.object(cli, "load_keys", side_effect=RuntimeError("missing")):
+            cli._best_effort_audit(settings, BseError("E-CFG-NOT-ALLOWED"))
+
+        import runpy
+        with patch("bse.cli.main", return_value=3):
+            with self.assertRaises(SystemExit) as cm:
+                runpy.run_module("bse.__main__", run_name="__main__")
+            self.assertEqual(cm.exception.code, 3)
 
 
 if __name__ == "__main__":
