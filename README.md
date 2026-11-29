@@ -34,6 +34,13 @@ Shell shortcuts: `scripts/test.sh`, `scripts/smoke.sh`, `scripts/dev.sh <command
 
 Use **synthetic files** for testing. Real statements belong only where the design allows (see `docs/design/06_flaw_and_security_register.md`, SEC-12).
 
+## Project conventions
+
+When a change relates to audit-trail entries:
+- Include the affected entry IDs in the commit message body (for example, `Audit entries: 65-67`).
+- Record the implementation commit's short SHA in the corresponding audit entry. Since the SHA is known only after committing, make a separate follow-up commit for that audit-log reference; do not amend the implementation commit.
+- Keep each commit focused on the changes represented by its referenced entries.
+
 ## Security notes
 - Secrets come only from environment variables; `.gitignore` excludes settings, word lists, keys and databases.
 - `user_settings.toml` and the PII word list must be owner-only (mode 600) and are never committed.

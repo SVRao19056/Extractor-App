@@ -72,6 +72,8 @@ No PII or raw statement values are recorded here.
 | 65 | 2026-11-29 | User | Prompt received | "update audit log with fix updates and the rational adopted to implement fixes" | P-017 |
 | 66 | 2026-11-29 | Copilot | File changed | Windows test fixtures serialize paths with `Path.as_posix()` because backslashes in TOML basic strings can be parsed as escapes. Profile and PostgreSQL fixture reads/writes explicitly use UTF-8 to avoid locale-dependent Windows decoding. The symlink rejection test skips only Windows error 1314 (missing symlink privilege); unexpected errors still fail. Implemented in commit `2aced18`. | P-017 |
 | 67 | 2026-11-29 | Copilot | Verification | `python scripts/devtool.py test`: 70 tests ran successfully, with 2 platform-specific skips. Verified with commit `2aced18`. | P-017 |
+| 68 | 2026-11-29 | User | Prompt received | "Update the project read.me file with this commit structure under project conventions and remeber this comit structure for this project and other development projects" | P-018 |
+| 69 | 2026-11-29 | Copilot | File changed | Added commit/audit linkage guidance to the root README and personal Copilot instructions for reuse across projects. Implementation commit and audit-row references must follow the two-commit sequence described in the README. | P-018 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

@@ -23,3 +23,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-015 | 15_download_all_latest_files.md | Provide all latest project files to download |
 | P-016 | 16_fix_helpers_import_and_sync_with_github.md | Sync with GitHub repo; fix Pylance unresolved import in devtool.py |
 | P-017 | 17_document_test_fixture_fixes.md | Record the test fixes and their rationale in the audit trail |
+| P-018 | 18_commit_and_audit_linkage_convention.md | Document commit and audit-trail linkage conventions for this and future projects |
