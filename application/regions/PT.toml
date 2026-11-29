@@ -1,0 +1,44 @@
+schema_version = 1
+
+[region]
+code = "PT"
+version = "1.0.0"
+usual_currencies = ["EUR"]
+
+[[rule]]
+id = "PT-NIF"
+type = "checksum"
+kind = "nif"                          # 9 digits, mod-11 check digit
+category = "TAX_ID"
+personal_prefixes = ["1", "2", "3"]   # company numbers (5, 6, 8, 9) are not personal data of a natural person
+action = "redact"
+
+[[rule]]
+id = "PT-NIB"
+type = "checksum"
+kind = "nib"                          # 21 digits, check = 98 - ((first 19 digits * 100) mod 97)
+category = "BANK_ACCOUNT"
+action = "redact"
+
+[[rule]]
+id = "PT-PHONE"
+type = "regex"
+pattern = '(?<!\d)(?:\+351[ ]?|00351[ ]?)?[29]\d{2}[ ]?\d{3}[ ]?\d{3}(?!\d)'
+category = "PHONE"
+action = "redact"
+
+[[rule]]
+id = "PT-POSTCODE"
+type = "regex"
+pattern = '(?<!\d)\d{4}-\d{3}(?!\d)'
+category = "ADDRESS_PART"
+action = "redact"
+
+[[rule]]
+id = "PT-TRANSFER-COUNTERPARTY"
+type = "regex"
+pattern = '^(?:TRF\.?|TRANSF\.?)\s+(?:P/\s*|DE\s+)?(?P<pii>.+)$'
+group = "pii"                         # only this group is replaced
+category = "PERSON_NAME"
+action = "redact"
+enabled = false                       # shipped disabled (decision D-03)

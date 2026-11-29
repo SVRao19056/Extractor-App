@@ -1,0 +1,17 @@
+# Copy to ~/.config/bse/pii_rules.user.toml (owner-only, mode 600). This file may hold real names:
+# treat it as sensitive and never commit it (SEC-11).
+schema_version = 1
+
+[[word_list]]
+id = "USR-FAMILY"            # must match ^USR-[A-Z0-9_-]{1,40}$
+category = "PERSON_NAME"
+words = ["EXAMPLE PERSON", "EXAMPLE STREET"]   # invented values
+whole_word = true
+action = "redact"
+
+[[regex]]
+id = "USR-EMPLOYER-REF"
+category = "CUSTOM"
+pattern = 'REF\s?\d{6,}'
+flags = ["IGNORECASE"]
+action = "flag"

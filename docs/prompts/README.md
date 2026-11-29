@@ -1,0 +1,23 @@
+# Prompts
+
+One file per user prompt, numbered in order (`NN_short_name.md`), stored verbatim.
+Never edit a saved prompt on our own; add a new file instead. The one exception is an amendment the user asks for (e.g. P-001 constraints): record it in the file's `amended` front-matter and log it in `../audit_trail/audit_log.md`.
+Do not paste PII or raw statement data into prompts. Reference the attachment by name only.
+
+| ID | File | Summary |
+|----|------|---------|
+| P-001 | 01_extract_agent_task.md | Build the Extract step of a bank-statement ETL into a local DB |
+| P-002 | 02_save_prompts_and_audit_trail.md | Store prompts and maintain an audit trail |
+| P-003 | 03_pii_scan_and_documentation_set.md | Scan description for PII (config-driven); create SAD, HLD, LLD, SRS and diagrams |
+| P-004 | 04_currency_and_region_settings.md | Make source currency and region a user setting (template: EUR, Portugal) |
+| P-005 | 05_overview_presentation.md | PowerPoint with purpose, prompt assessment, artifact table, risk register |
+| P-006 | 06_sales_pitch_pages.md | Up to 3 sales pitch pages for VP-level audience (sales, audience, cost) |
+| P-007 | 07_improve_overview_presentation.md | Add Product Owner introduction page, subject on summary page, applet and budgeting app vision |
+| P-008 | 08_security_focus_and_review_documentation.md | Highlight security from inception (app, PII, anti-hacking) and per-app review documentation |
+| P-009 | 09_google_drive_export_and_talking_points.md | Export deck to Google Drive with presenter-only talking points |
+| P-010 | 10_github_repository_and_dev_scripts.md | Create GitHub repo, separate UI, application and database folders, local test scripts |
+| P-011 | 11_setup_github_connector.md | Set up a GitHub connector |
+| P-012 | 12_github_oauth_app_details.md | Details for the GitHub OAuth app registration |
+| P-013 | 13_github_app_instead_of_oauth_app.md | Use a GitHub App instead of an OAuth app |
+| P-014 | 14_push_code_and_artifacts_to_repo.md | Push all code and project artifacts to the repository |
+| P-015 | 15_download_all_latest_files.md | Provide all latest project files to download |

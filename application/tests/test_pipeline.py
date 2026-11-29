@@ -1,0 +1,569 @@
+import json
+import os
+import sqlite3
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+sys.path.insert(0, os.path.dirname(__file__))
+
+from bse.audit import AuditLogger
+from bse.errors import BseError
+from bse.persistence import open_repository
+from bse.persistence.sqlite import SqliteRepository
+from bse.settings import load_keys
+from helpers import ACCOUNT, HOLDER, HEADINGS, PROJECT, TXNS, Env, key, make_workbook, zip_with_extra
+
+
+class Base(unittest.TestCase):
+    def make_env(self, **kw):
+        self.env = Env(**kw)
+        self.addCleanup(self.env.cleanup)
+        self.env.migrate()
+        return self.env
+
+
+class LoadTests(Base):
+    def test_loads_statement_and_rows(self):  # T-01, AC-01, AC-03, AC-09
+        e = self.make_env(user_words=["LAR SANTA CASA"], user_regex=[(r"REF\s?\d{6,}", "flag")])
+        e.workbook()
+        r = e.run("statement.xlsx")
+        self.assertEqual((r.status, r.code, r.rows_read, r.rows_loaded), ("COMPLETED", "", len(TXNS), len(TXNS)))
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 1)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS))
+        cur, region, period = e.sql("SELECT currency_code, region_code, period_from || '/' || period_to FROM statement")[0]
+        self.assertEqual((cur, region, period), ("EUR", "PT", "2026-11-15/2026-11-24"))
+        amounts = [x[0] for x in e.sql("SELECT amount_minor FROM statement_transaction ORDER BY row_no")]
+        self.assertEqual(amounts, [t[2] for t in TXNS])           # integers, e.g. -8,99 stored as -899
+        self.assertIn(-123450, amounts)                            # -1.234,50 parsed with thousands separator
+        self.assertEqual(e.sql("SELECT ledger_balance_minor FROM statement")[0][0], 27552)
+        self.assertEqual(e.sql("SELECT status, rows_loaded FROM extract_run")[0], ("COMPLETED", len(TXNS)))
+        self.assertEqual(r.warnings, {})                           # running balance reconciles, period respected
+
+    def test_source_headings_kept_in_map_and_view(self):  # C-02, FR-05
+        e = self.make_env()
+        e.workbook()
+        e.run("statement.xlsx")
+        heads = [x[0] for x in e.sql("SELECT source_heading FROM source_heading_map ORDER BY ordinal")]
+        self.assertEqual(heads, HEADINGS)
+        con = sqlite3.connect(e.db)
+        cur = con.execute('SELECT * FROM v_transaction_pt_montepio_v1 LIMIT 1')
+        self.assertEqual([d[0] for d in cur.description][1:], HEADINGS)
+        con.close()
+
+    def test_no_plaintext_identifiers_anywhere(self):  # T-02, AC-02, FR-07
+        e = self.make_env()
+        e.workbook(name=f"extrato {HOLDER}.xlsx")
+        r = e.run(f"extrato {HOLDER}.xlsx")
+        self.assertEqual(r.status, "COMPLETED")
+        data = e.db_bytes()
+        for needle in (HOLDER, "MARIA", "TESTE SILVA", ACCOUNT, ACCOUNT.replace(" ", ""), "123456789",
+                       "912345678", "4111 1111", "joao.teste", "PT50000201231234567890154"):
+            self.assertNotIn(needle.encode(), data, needle)
+        self.assertNotIn("MARIA", r.summary())
+        name = e.sql("SELECT input_file_name FROM extract_run")[0][0]
+        self.assertNotIn("MARIA", name)
+        hh, ah = e.sql("SELECT holder_hash, account_hash FROM statement")[0]
+        self.assertEqual((len(hh), len(ah)), (64, 64))
+
+    def test_pii_in_description_is_tokenised_and_findings_stored_without_text(self):  # T-06, AC-06
+        e = self.make_env(user_words=["LAR SANTA CASA"], user_regex=[(r"REF\s?\d{6,}", "flag")])
+        e.workbook()
+        e.run("statement.xlsx")
+        desc = {x[0]: x[1] for x in e.sql("SELECT row_no, description FROM statement_transaction")}
+        self.assertEqual(desc[10], "COMPRA 1234 PADARIA CENTRAL")           # untouched when nothing found
+        self.assertIn("[PII:TAX_ID:", desc[12])
+        self.assertIn("[PII:BANK_ACCOUNT:", desc[13])
+        self.assertIn("[PII:PHONE:", desc[14])
+        self.assertIn("[PII:CARD:", desc[15])
+        self.assertIn("[PII:EMAIL:", desc[16])
+        self.assertIn("[PII:PERSON_NAME:", desc[11])                           # holder name from the header
+        self.assertIn("REF 123456", desc[19])                                  # user regex is flag only
+        self.assertIn("[PII:PERSON_NAME:", desc[19])                           # user word list redacts
+        self.assertEqual(e.sql("SELECT pii_flag FROM statement_transaction WHERE row_no = 10")[0][0], 0)
+        rows = e.sql("SELECT rule_source, category, token FROM pii_finding")
+        sources = {r[0] for r in rows}
+        self.assertTrue({"header_seed", "region", "builtin", "user"} <= sources)
+        cols = [c[1] for c in e.sql("PRAGMA table_info(pii_finding)")]
+        self.assertFalse({"text", "value", "match", "original"} & set(cols))
+
+    def test_sql_metacharacters_stored_literally(self):  # T-12, SEC-06
+        e = self.make_env()
+        e.workbook()
+        e.run("statement.xlsx")
+        self.assertEqual(e.sql("SELECT description FROM statement_transaction WHERE row_no = 18")[0][0],
+                         "'; DROP TABLE statement; --")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 1)
+
+    def test_duplicate_is_skipped(self):  # T-08, AC-08
+        e = self.make_env()
+        e.workbook()
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+        r2 = e.run("statement.xlsx")
+        self.assertEqual((r2.status, r2.exit_code), ("DUPLICATE", 0))
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 1)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS))
+        self.assertEqual([x[0] for x in e.sql("SELECT status FROM extract_run ORDER BY started_at, rowid")],
+                         ["COMPLETED", "DUPLICATE"])
+
+    def test_dry_run_writes_no_data(self):  # FR-19
+        e = self.make_env()
+        e.workbook()
+        r = e.run("statement.xlsx", dry_run=True)
+        self.assertEqual(r.status, "DRY_RUN")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM extract_run")[0][0], 0)
+        self.assertIn("RUN_DRY", [x[0] for x in e.sql("SELECT event_type FROM audit_event")])
+        self.assertTrue((e.inbox / "statement.xlsx").exists())
+
+    def test_atomic_load(self):  # T-13, FR-16
+        e = self.make_env()
+        e.workbook()
+        calls = {"n": 0}
+        real = SqliteRepository.insert_transaction
+
+        def flaky(self_, data):
+            calls["n"] += 1
+            if calls["n"] == 5:
+                raise BseError("E-DB-WRITE", "injected")
+            return real(self_, data)
+
+        with mock.patch.object(SqliteRepository, "insert_transaction", flaky):
+            r = e.run("statement.xlsx")
+        self.assertEqual((r.status, r.code, r.exit_code), ("FAILED", "E-DB-WRITE", 4))
+        for table in ("statement", "statement_transaction", "pii_finding", "source_heading_map"):
+            self.assertEqual(e.sql(f"SELECT COUNT(*) FROM {table}")[0][0], 0, table)
+        self.assertEqual(e.sql("SELECT status, reason_code FROM extract_run")[0], ("FAILED", "E-DB-WRITE"))
+        self.assertTrue((e.inbox / "statement.xlsx").exists())          # left in the inbox for retry
+
+    def test_after_success_delete_and_archive(self):
+        for rule in ("delete", "archive"):
+            e = self.make_env()
+            cfg = (e.cfg / "settings" / "dev.toml")
+            cfg.write_text(cfg.read_text().replace('after_success = "keep"', f'after_success = "{rule}"'))
+            e.workbook()
+            self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+            self.assertFalse((e.inbox / "statement.xlsx").exists())
+            self.assertEqual(len(list((e.tmp / "processed").glob("*.xlsx"))), 1 if rule == "archive" else 0)
+
+
+class RejectionTests(Base):
+    def assertRejected(self, env, name, code, quarantined=True):
+        r = env.run(name)
+        self.assertEqual((r.status, r.code), ("REJECTED", code))
+        self.assertEqual(env.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
+        self.assertEqual(env.sql("SELECT status, reason_code FROM extract_run")[0], ("REJECTED", code))
+        q = list(env.quarantine.glob("*.xlsx")) if env.quarantine.exists() else []
+        self.assertEqual(len(q), 1 if quarantined else 0)
+        if quarantined:
+            self.assertFalse((env.inbox / name).exists())
+            reason = next(env.quarantine.glob("*.reason")).read_text().strip()
+            self.assertEqual(reason, code)
+            if os.name != "nt":
+                self.assertEqual(q[0].stat().st_mode & 0o077, 0)        # owner-only
+        return r
+
+    def test_currency_in_file_differs_from_setting(self):  # T-04, AC-04, FR-10
+        e = self.make_env()
+        e.workbook(currency="USD")
+        self.assertRejected(e, "statement.xlsx", "E-CURRENCY-MISMATCH")
+
+    def test_wrong_locale_is_rejected_not_guessed(self):  # AC-09, RISK-04
+        e = self.make_env()
+        e.workbook(amount_override="1,234.50")
+        self.assertRejected(e, "statement.xlsx", "E-PARSE-MONEY")
+
+    def test_heading_renamed_or_reordered(self):  # T-18, FR-03
+        e = self.make_env()
+        e.workbook(headings=["DATA MOV.", "DATA VALOR", "DESCRICAO", "IMPORTÂNCIA", "SALDO CONTABILÍSTICO"])
+        self.assertRejected(e, "statement.xlsx", "E-LAYOUT-HEADER-MISMATCH")
+        e2 = self.make_env()
+        e2.workbook(headings=["DATA VALOR", "DATA MOV."] + HEADINGS[2:])
+        self.assertRejected(e2, "statement.xlsx", "E-LAYOUT-HEADER-MISMATCH")
+
+    def test_gap_between_data_rows(self):
+        e = self.make_env()
+        e.workbook(extra_rows=[[None] * 5, ["2026-11-24", "2026-11-24", "X", "1,00", "2,00"]])
+        self.assertRejected(e, "statement.xlsx", "E-LAYOUT-GAP")
+
+    def test_hostile_workbooks(self):  # T-11, SEC-04, SEC-05
+        e = self.make_env()
+        base = make_workbook(e.tmp / "base.xlsx")
+        zip_with_extra(base, e.inbox / "macro.xlsx", {"xl/vbaProject.bin": b"x"})
+        self.assertRejected(e, "macro.xlsx", "E-FILE-MACRO")
+        e = self.make_env()
+        base = make_workbook(e.tmp / "base.xlsx")
+        zip_with_extra(base, e.inbox / "links.xlsx", {"xl/externalLinks/externalLink1.xml": b"<x/>"})
+        self.assertRejected(e, "links.xlsx", "E-FILE-LINKS")
+        e = self.make_env()
+        (e.inbox / "fake.xlsx").write_bytes(b"not a workbook at all")
+        self.assertRejected(e, "fake.xlsx", "E-FILE-FORMAT")
+        e = self.make_env()
+        (e.inbox / "statement.xls").write_bytes(b"PK\x03\x04")
+        self.assertRejected(e, "statement.xls", "E-FILE-FORMAT")
+        e = self.make_env()
+        base = make_workbook(e.tmp / "base.xlsx")
+        zip_with_extra(base, e.inbox / "bomb.xlsx", {"xl/bomb.xml": b"0" * 20_000_000})
+        self.assertRejected(e, "bomb.xlsx", "E-FILE-STRUCTURE")
+        e = self.make_env()
+        base = make_workbook(e.tmp / "base.xlsx")
+        zip_with_extra(base, e.inbox / "trav.xlsx", {"../evil.xml": b"x"})
+        self.assertRejected(e, "trav.xlsx", "E-FILE-STRUCTURE")
+
+    def test_path_checks(self):  # SEC-05
+        e = self.make_env()
+        outside = make_workbook(e.tmp / "outside.xlsx")
+        r = e.run(str(outside))
+        self.assertEqual((r.status, r.code), ("REJECTED", "E-FILE-PATH"))
+        self.assertTrue(outside.exists())                               # never moved: it is not in the inbox
+        r = e.run(str(e.inbox / ".." / "outside.xlsx"))
+        self.assertEqual(r.code, "E-FILE-PATH")
+        link = e.inbox / "link.xlsx"
+        link.symlink_to(outside)
+        self.assertEqual(e.run("link.xlsx").code, "E-FILE-PATH")
+        self.assertEqual(e.run("missing.xlsx").code, "E-FILE-PATH")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
+
+    def test_size_and_row_limits_user_may_only_lower(self):  # SEC-10
+        e = self.make_env(limits={"max_file_bytes": 2000})
+        e.workbook()
+        self.assertRejected(e, "statement.xlsx", "E-FILE-TOO-LARGE")
+        e = self.make_env(limits={"max_rows": 5})
+        e.workbook()
+        self.assertRejected(e, "statement.xlsx", "E-FILE-TOO-LARGE")
+        e = self.make_env(limits={"max_description_chars": 10})
+        e.workbook()
+        self.assertRejected(e, "statement.xlsx", "E-PARSE-TOO-LONG")
+
+    def test_control_characters_rejected_but_newlines_kept(self):
+        from bse.reader import check_cells
+        limits = {"max_cell_chars": 100}
+        for bad in ("COMPRA\x07X", "A\x1fB", "A\x00B"):
+            with self.assertRaises(BseError) as cm:
+                check_cells([(bad,)], limits)
+            self.assertEqual(cm.exception.code, "E-PARSE-CONTROL-CHAR")
+        check_cells([("LINHA1\nLINHA2\tX\r",)], limits)
+        e = self.make_env()
+        e.workbook(txns=[("2026-11-16", "LINHA1\nLINHA2", -899)])
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+        self.assertEqual(e.sql("SELECT description FROM statement_transaction")[0][0], "LINHA1\nLINHA2")
+
+    def test_reconcile_can_reject(self):
+        e = self.make_env()
+        cfg = e.cfg / "settings" / "base.toml"
+        cfg.write_text(cfg.read_text().replace('reconcile = "warn"', 'reconcile = "reject"'))
+        make_workbook(e.inbox / "statement.xlsx")
+        import openpyxl
+        wb = openpyxl.load_workbook(e.inbox / "statement.xlsx")
+        wb.active["E12"] = "1,00"
+        wb.save(e.inbox / "statement.xlsx")
+        self.assertRejected(e, "statement.xlsx", "E-RECON")
+
+    def test_reconcile_mismatch_is_a_warning_by_default(self):
+        e = self.make_env()
+        make_workbook(e.inbox / "statement.xlsx")
+        import openpyxl
+        wb = openpyxl.load_workbook(e.inbox / "statement.xlsx")
+        wb.active["E12"] = "1,00"
+        wb.save(e.inbox / "statement.xlsx")
+        r = e.run("statement.xlsx")
+        self.assertEqual(r.status, "COMPLETED")
+        self.assertEqual(r.warnings.get("W-RECON-MISMATCH"), 2)
+
+
+class ConfigTests(Base):
+    def test_unsupported_region_currency_profile(self):  # AC-05, FR-02
+        from bse.settings import load_settings
+        from bse.context import build_context
+        for kwargs, code in [({"region": "ZZ"}, "E-CFG-REGION-UNSUPPORTED"),
+                             ({"region": "pt"}, "E-CFG-REGION-UNSUPPORTED"),
+                             ({"currency": "XXX"}, "E-CFG-CURRENCY-UNKNOWN"),
+                             ({"currency": "USD"}, "E-CFG-PROFILE-MISMATCH"),
+                             ({"profile": "nope_profile"}, "E-CFG-PROFILE-MISMATCH"),
+                             ({"profile": "../../etc/passwd"}, "E-CFG-PROFILE-MISMATCH"),
+                             ({"region": "../PT"}, "E-CFG-REGION-UNSUPPORTED")]:
+            e = Env(**kwargs)
+            self.addCleanup(e.cleanup)
+            with self.assertRaises(BseError) as cm:
+                build_context(e.settings())
+            self.assertEqual(cm.exception.code, code, kwargs)
+
+    def test_region_and_currency_drive_context(self):
+        e = Env()
+        self.addCleanup(e.cleanup)
+        ctx = e.context()
+        self.assertEqual((ctx.region_code, ctx.currency.code, ctx.currency.exponent), ("PT", "EUR", 2))
+        self.assertEqual(ctx.locale.decimal_separator, ",")
+        self.assertEqual(ctx.warnings, ())
+
+    def test_second_profile_other_region_and_currency(self):
+        """A new region, currency and profile need only files, no code (ADR-05)."""
+        e = Env(region="US", currency="USD", profile="us_test_v1")
+        self.addCleanup(e.cleanup)
+        prof = (PROJECT / "profiles" / "pt_montepio_v1.toml").read_text()
+        prof = (prof.replace('id = "pt_montepio_v1"', 'id = "us_test_v1"').replace('["PT"]', '["US"]')
+                .replace('["EUR"]', '["USD"]').replace('decimal_separator    = ","', 'decimal_separator    = "."')
+                .replace('thousands_separators = [".", " ", "\\u00a0", "\\u202f"]', 'thousands_separators = [","]')
+                .replace('day_first            = true', 'day_first            = false')
+                .replace('"%d-%m-%Y", "%d/%m/%Y"', '"%m/%d/%Y"').replace("Europe/Lisbon", "America/New_York"))
+        (e.cfg / "profiles" / "us_test_v1.toml").write_text(prof)
+        (e.cfg / "regions" / "US.toml").write_text(
+            'schema_version = 1\n[region]\ncode = "US"\nversion = "0.0.1"\nusual_currencies = ["USD"]\n')
+        ctx = e.context()
+        self.assertEqual((ctx.region_code, ctx.currency.code, ctx.locale.decimal_separator), ("US", "USD", "."))
+        from bse.parsing.money import parse_money
+        self.assertEqual(parse_money("1,234.50", ctx.currency.exponent, ctx.locale), 123450)
+
+    def test_unusual_currency_warns(self):
+        e = Env(currency="USD")
+        self.addCleanup(e.cleanup)
+        p = e.cfg / "profiles" / "pt_montepio_v1.toml"
+        p.write_text(p.read_text().replace('supported_currencies = ["EUR"]', 'supported_currencies = ["EUR", "USD"]'))
+        self.assertEqual(e.context().warnings, ("W-CFG-UNUSUAL-CURRENCY",))
+
+    def test_user_layer_allow_list(self):  # T-10, SEC-10
+        from bse.settings import load_settings
+        for extra, code in [('[database]\npath = "/tmp/x"', "E-CFG-NOT-ALLOWED"),
+                            ('[hashing]\ntoken_hex_len = 8', "E-CFG-NOT-ALLOWED"),
+                            ('[logging]\nlevel = "DEBUG"', "E-CFG-NOT-ALLOWED"),
+                            ('[source.overrides]\ndecimal_separator = "."', "E-CFG-NOT-ALLOWED")]:
+            e = Env(extra_user=extra)
+            self.addCleanup(e.cleanup)
+            with self.assertRaises(BseError) as cm:
+                e.context(e.settings())
+            self.assertEqual(cm.exception.code, code, extra)
+
+    def test_user_cannot_raise_limits_or_enable_unknown_keys(self):
+        e = Env(limits={"max_rows": 10**9})
+        self.addCleanup(e.cleanup)
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
+        e = Env(extra_user="[surprise]\nx = 1")
+        self.addCleanup(e.cleanup)
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
+
+    def test_flag_only_requires_environment_permission(self):
+        e = Env(pii_action="flag")
+        self.addCleanup(e.cleanup)
+        self.assertIn("W-PII-FLAG-ONLY", e.settings().warnings)
+        dev = e.cfg / "settings" / "dev.toml"
+        dev.write_text(dev.read_text().replace("allow_flag_only = true", "allow_flag_only = false"))
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
+
+    def test_missing_environment_or_user_settings(self):
+        from bse.settings import load_settings
+        e = Env()
+        self.addCleanup(e.cleanup)
+        with self.assertRaises(BseError) as cm:
+            load_settings(env=None, user_path=e.user, config_dir=e.cfg, environ={})
+        self.assertEqual(cm.exception.code, "E-CFG-MISSING")
+        with self.assertRaises(BseError) as cm:
+            load_settings(env="dev", user_path=e.tmp / "nope.toml", config_dir=e.cfg, environ={})
+        self.assertEqual(cm.exception.code, "E-CFG-MISSING")
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_open_permissions_refused(self):
+        e = Env(user_words=["X NAME"])
+        self.addCleanup(e.cleanup)
+        e.user.chmod(0o666)
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-FILE-PERMS")
+        e.user.chmod(0o600)
+        rules = e.tmp / "pii_rules.user.toml"
+        rules.chmod(0o644)
+        from bse.privacy.rules import user_rules
+        with self.assertRaises(BseError) as cm:
+            user_rules(rules)
+        self.assertEqual(cm.exception.code, "E-CFG-FILE-PERMS")
+
+    def test_postgres_requires_verified_tls_except_localhost(self):
+        from bse.settings import load_settings
+        e = Env()
+        self.addCleanup(e.cleanup)
+        dev = e.cfg / "settings" / "dev.toml"
+        pg = lambda host, ssl: dev.write_text(dev.read_text().split("[database]")[0] + f'''[database]
+driver = "postgres"
+host = "{host}"
+dbname = "x"
+user = "u"
+sslmode = "{ssl}"
+[files]
+inbox = "{e.inbox}"
+quarantine = "{e.quarantine}"
+after_success = "keep"
+[pii]
+allow_flag_only = true
+''')
+        pg("db.example.com", "disable")
+        with self.assertRaises(BseError):
+            e.settings()
+        pg("db.example.com", "require")
+        with self.assertRaises(BseError):
+            e.settings()
+        pg("db.example.com", "verify-full")
+        self.assertEqual(e.settings().database["driver"], "postgres")
+        pg("localhost", "disable")
+        self.assertEqual(e.settings().database["host"], "localhost")
+
+    def test_unsafe_user_regex_rejected(self):  # T-15, SEC-13
+        from bse.privacy.rules import user_rules
+        for pat in (r"(a+)+$", r"(.*)*x", r"(\w+\s?)+$", r"(a)\1", "x" * 201):
+            e = Env(user_regex=[(pat, "flag")])
+            self.addCleanup(e.cleanup)
+            with self.assertRaises(BseError) as cm:
+                user_rules(e.tmp / "pii_rules.user.toml")
+            self.assertIn(cm.exception.code, ("E-PII-RULE-UNSAFE", "E-PII-RULE-INVALID"), pat)
+        e = Env(user_regex=[(r"REF\s?\d{6,}", "flag")])
+        self.addCleanup(e.cleanup)
+        self.assertEqual(len(user_rules(e.tmp / "pii_rules.user.toml")), 1)
+
+    def test_user_rule_validation(self):
+        from bse.privacy.rules import user_rules
+        e = Env()
+        self.addCleanup(e.cleanup)
+        p = e.tmp / "pii_rules.user.toml"
+        for body in ('[[word_list]]\nid = "bad id"\nwords = ["abc"]\n',
+                     '[[word_list]]\nid = "USR-A"\nwords = ["a"]\n',
+                     '[[word_list]]\nid = "USR-A"\ncategory = "NOPE"\nwords = ["abc"]\n',
+                     '[[regex]]\nid = "USR-A"\npattern = "["\n'):
+            p.write_text("schema_version = 1\n" + body)
+            p.chmod(0o600)
+            with self.assertRaises(BseError) as cm:
+                user_rules(p)
+            self.assertEqual(cm.exception.code, "E-PII-RULE-INVALID", body)
+
+
+class KeyTests(Base):
+    def test_missing_or_weak_keys_fail_before_any_file_is_read(self):  # T-14, SEC-02
+        e = self.make_env()
+        e.workbook()
+        for env, code in [({"BSE_HMAC_KEY_ID": "kid1", "BSE_AUDIT_KEY": key(2)}, "E-KEY-MISSING"),
+                          ({"BSE_HMAC_KEY": key(1), "BSE_AUDIT_KEY": key(2)}, "E-KEY-MISSING"),
+                          ({"BSE_HMAC_KEY": "c2hvcnQ", "BSE_HMAC_KEY_ID": "kid1", "BSE_AUDIT_KEY": key(2)}, "E-KEY-WEAK"),
+                          ({"BSE_HMAC_KEY": key(1), "BSE_HMAC_KEY_ID": "kid1", "BSE_AUDIT_KEY": key(1)}, "E-KEY-WEAK"),
+                          ({"BSE_HMAC_KEY": key(1), "BSE_HMAC_KEY_ID": "BAD ID", "BSE_AUDIT_KEY": key(2)}, "E-KEY-MISSING")]:
+            with self.assertRaises(BseError) as cm:
+                e.run("statement.xlsx", environ=env)
+            self.assertEqual(cm.exception.code, code)
+            self.assertTrue((e.inbox / "statement.xlsx").exists())
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM extract_run")[0][0], 0)
+
+    def test_keys_repr_hides_material(self):
+        k = load_keys({"BSE_HMAC_KEY": key(1), "BSE_HMAC_KEY_ID": "kid1", "BSE_AUDIT_KEY": key(2)})
+        self.assertNotIn(key(1), repr(k))
+
+    def test_different_keys_give_different_hashes(self):  # SEC-03
+        e1 = self.make_env()
+        e1.workbook()
+        e1.run("statement.xlsx")
+        h1 = e1.sql("SELECT account_hash FROM statement")[0][0]
+        e2 = self.make_env()
+        e2.environ["BSE_HMAC_KEY"] = key(7)
+        e2.workbook()
+        e2.run("statement.xlsx")
+        self.assertNotEqual(h1, e2.sql("SELECT account_hash FROM statement")[0][0])
+
+
+class AuditTests(Base):
+    def verify(self, e):
+        repo = open_repository(e.settings().database)
+        try:
+            return AuditLogger(repo, load_keys(e.environ).audit_key).verify_chain()
+        finally:
+            repo.close()
+
+    def test_chain_valid_then_detects_tampering(self):  # T-09, AC-10
+        e = self.make_env()
+        e.workbook()
+        e.run("statement.xlsx")
+        e.run("statement.xlsx")                                          # second run: DUPLICATE
+        self.assertEqual(self.verify(e), (0, 4))
+        types = [x[0] for x in e.sql("SELECT event_type FROM audit_event ORDER BY seq")]
+        self.assertEqual(types, ["RUN_STARTED", "RUN_COMPLETED", "RUN_STARTED", "RUN_DUPLICATE"])
+        con = sqlite3.connect(e.db)
+        with self.assertRaises(sqlite3.DatabaseError):                   # append-only trigger
+            con.execute("UPDATE audit_event SET event_type = 'X' WHERE seq = 1")
+        with self.assertRaises(sqlite3.DatabaseError):
+            con.execute("DELETE FROM audit_event WHERE seq = 2")
+        con.execute("DROP TRIGGER audit_no_update")                      # an administrator removes the guard
+        con.execute("UPDATE audit_event SET detail_json = replace(detail_json, 'COMPLETED', 'FAILED') WHERE seq = 2")
+        con.commit()
+        con.close()
+        self.assertEqual(self.verify(e)[0], 2)
+
+    def test_wrong_audit_key_fails_verification(self):
+        e = self.make_env()
+        e.workbook()
+        e.run("statement.xlsx")
+        e.environ["BSE_AUDIT_KEY"] = key(8)
+        self.assertEqual(self.verify(e)[0], 1)
+
+    def test_audit_details_are_allow_listed_and_contain_no_pii(self):  # SEC-09
+        e = self.make_env()
+        e.workbook(name=f"extrato {HOLDER}.xlsx")
+        e.run(f"extrato {HOLDER}.xlsx")
+        details = [json.loads(x[0]) for x in e.sql("SELECT detail_json FROM audit_event")]
+        from bse.audit import ALLOWED_DETAIL
+        for d in details:
+            self.assertLessEqual(set(d), ALLOWED_DETAIL)
+        blob = json.dumps(details)
+        self.assertNotIn("MARIA", blob)
+        repo = open_repository(e.settings().database)
+        logger = AuditLogger(repo, load_keys(e.environ).audit_key)
+        logger.event("RUN_DRY", "r1", {"code": "X", "holder": "SECRET NAME", "note": "SECRET"})
+        repo.close()
+        last = e.sql("SELECT detail_json FROM audit_event ORDER BY seq DESC LIMIT 1")[0][0]
+        self.assertEqual(json.loads(last), {"code": "X"})                # unknown keys dropped
+
+    def test_rejected_runs_are_audited(self):  # FR-15
+        e = self.make_env()
+        e.workbook(currency="USD")
+        e.run("statement.xlsx")
+        types = [x[0] for x in e.sql("SELECT event_type FROM audit_event ORDER BY seq")]
+        self.assertEqual(types, ["RUN_STARTED", "RUN_REJECTED"])
+        detail = json.loads(e.sql("SELECT detail_json FROM audit_event WHERE event_type='RUN_REJECTED'")[0][0])
+        self.assertEqual(detail["code"], "E-CURRENCY-MISMATCH")
+
+
+class SchemaTests(Base):
+    def test_unmigrated_database_refused(self):  # E-DB-SCHEMA
+        e = Env()
+        self.addCleanup(e.cleanup)
+        e.workbook()
+        with self.assertRaises(BseError) as cm:
+            e.run("statement.xlsx")
+        self.assertEqual(cm.exception.code, "E-DB-SCHEMA")
+        self.assertTrue((e.inbox / "statement.xlsx").exists())
+
+    def test_database_file_is_owner_only(self):
+        e = self.make_env()
+        if os.name != "nt":
+            self.assertEqual(e.db.stat().st_mode & 0o077, 0)
+
+
+class StaticChecks(unittest.TestCase):
+    def test_environment_names_not_used_in_business_logic(self):  # T-16, FR-14
+        import re
+        allowed = {"settings.py", "cli.py"}
+        rx = re.compile(r"""['"](dev|test|staging|prod)['"]""")
+        for f in (PROJECT / "src" / "bse").rglob("*.py"):
+            if f.name in allowed:
+                continue
+            self.assertIsNone(rx.search(f.read_text()), f.name)
+
+    def test_no_secret_or_value_printing(self):
+        import re
+        for f in (PROJECT / "src" / "bse").rglob("*.py"):
+            text = f.read_text()
+            self.assertNotRegex(text, r"traceback\.print|logging\.exception|print\(.*(_key\b|KEY)", f.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

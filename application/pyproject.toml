@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bse"
+version = "0.1.0"
+description = "Bank statement Extract agent: xlsx to database, keyed-hash PII, config-driven PII scan"
+requires-python = ">=3.11"
+# Runtime dependencies are pinned with hashes in requirements.lock (see documentation/05_software_versions.md)
+dependencies = ["openpyxl", "defusedxml"]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]"]
+
+[project.scripts]
+bse = "bse.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

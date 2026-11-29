@@ -1,0 +1,52 @@
+# Extraction App
+
+Security-first **Extract** step of an ETL pipeline for bank statements, and the first applet of a planned budgeting suite.
+Reads a statement workbook (`.xlsx`), hashes personal identifiers with a keyed one-way hash, scans descriptions for personal data,
+and loads statements and transactions into a database. Source region and currency are user settings (template: Portugal, EUR).
+No AI model runs on customer data.
+
+## Repository layout
+
+| Folder | Contents | Status |
+|--------|----------|--------|
+| `application/` | Python package `bse`, settings, layout profiles, region packs, 63 tests | Working (v0.1.0) |
+| `database/` | SQL migrations (SQLite and PostgreSQL), PostgreSQL roles template | SQLite tested; PostgreSQL **untested** |
+| `ui/` | Plan and security rules for a future local UI | **No UI built yet** |
+| `docs/design/` | SRS, SAD, HLD, LLD, software versions, flaw and security register (with diagrams) | Written |
+| `docs/presentation/` | Management overview deck (13 slides, speaker notes; figures are illustrative assumptions) | Written |
+| `docs/prompts/`, `docs/audit_trail/` | Every request word for word; dated log of work and decisions | Maintained |
+| `scripts/` | Local developer scripts | See below |
+
+## Local developer testing
+
+Needs Python 3.11 or newer. The scripts work on macOS, Linux and Windows (`python scripts/devtool.py ...`).
+
+```bash
+python3 scripts/devtool.py test      # 63 unit and end-to-end tests (synthetic data only, no install needed)
+python3 scripts/devtool.py smoke     # isolated end-to-end run with a synthetic statement in a throw-away home folder
+python3 scripts/devtool.py check     # compile check, tests, and bandit / pip-audit when installed
+python3 scripts/devtool.py setup     # optional: create .venv and install the package (needs network)
+python3 scripts/devtool.py init      # dev keys, user settings from the example, database migration
+python3 scripts/devtool.py bse extract statement.xlsx --dry-run     # run the CLI with your dev keys loaded
+python3 scripts/devtool.py reset --yes                                # delete the dev database
+```
+Shell shortcuts: `scripts/test.sh`, `scripts/smoke.sh`, `scripts/dev.sh <command>`.
+
+Use **synthetic files** for testing. Real statements belong only where the design allows (see `docs/design/06_flaw_and_security_register.md`, SEC-12).
+
+## Security notes
+- Secrets come only from environment variables; `.gitignore` excludes settings, word lists, keys and databases.
+- `user_settings.toml` and the PII word list must be owner-only (mode 600) and are never committed.
+- Review the register for open items before any release: PostgreSQL tests, dependency lock and scan, independent security review, privacy-law review.
+
+## Publishing to GitHub
+GitHub repository names cannot contain spaces, so "Extraction App" becomes `Extraction-App`. Keep it **private** (the design set lists open risks).
+```bash
+cd Extraction-App
+git init -b main && git add -A && git status        # check that no keys, databases or user settings are listed
+git commit -m "Initial commit: application, database, ui placeholder, docs, scripts"
+gh repo create Extraction-App --private --source . --push      # with the GitHub CLI
+# or create an empty private repository on github.com, then:
+#   git remote add origin git@github.com:<you>/Extraction-App.git && git push -u origin main
+```
+

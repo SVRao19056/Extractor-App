@@ -1,0 +1,227 @@
+import os
+import sys
+import unittest
+from decimal import Decimal
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+sys.path.insert(0, os.path.dirname(__file__))
+
+from bse.context import LocaleRules
+from bse.errors import BseError
+from bse.parsing.dates import parse_date, parse_period
+from bse.parsing.money import parse_money
+from bse.privacy import checksums
+from bse.privacy.hasher import PiiHasher
+from bse.privacy.rules import (PRIORITY, ChecksumRule, RegexRule, WordListRule, builtin_rules, fold,
+                               region_rules)
+from bse.privacy.scanner import PiiScanner
+from bse.settings import read_toml
+from helpers import HOLDER, PROJECT, key
+import base64
+
+PT = LocaleRules("pt-PT", ",", (".", " ", "\u00a0", "\u202f"), ("leading_minus",),
+                 ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"), True, "Europe/Lisbon")
+US = LocaleRules("en-US", ".", (",",), ("leading_minus", "parentheses"), ("%Y-%m-%d",), False, "UTC")
+
+
+def code(fn, *a, **kw):
+    try:
+        fn(*a, **kw)
+    except BseError as e:
+        return e.code
+    return None
+
+
+class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
+    def test_portuguese_table(self):
+        for text, minor in [("-8,99", -899), ("660,04", 66004), ("1.234,50", 123450), ("1 234,50", 123450),
+                            ("1\u00a0234,50", 123450), ("0,00", 0), ("12", 1200), ("-1.234.567,89", -123456789),
+                            ("5,5", 550)]:
+            self.assertEqual(parse_money(text, 2, PT), minor, text)
+
+    def test_rejections(self):
+        self.assertEqual(code(parse_money, "1,234.50", 2, PT), "E-PARSE-MONEY")
+        self.assertEqual(code(parse_money, "12,345", 2, PT), "E-PARSE-PRECISION")
+        self.assertEqual(code(parse_money, "1.23", 2, PT), "E-PARSE-MONEY")      # not a valid grouping
+        self.assertEqual(code(parse_money, "1.234 567,00", 2, PT), "E-PARSE-MONEY")  # mixed separators
+        self.assertEqual(code(parse_money, "", 2, PT), "E-PARSE-MONEY")
+        self.assertEqual(code(parse_money, "abc", 2, PT), "E-PARSE-MONEY")
+        self.assertEqual(code(parse_money, "\u0661\u0662\u0663,00", 2, PT), "E-PARSE-MONEY")  # non-ASCII digits
+        self.assertIsNone(parse_money(None, 2, PT, optional=True))
+
+    def test_error_message_never_echoes_value(self):
+        try:
+            parse_money("SECRET-VALUE 9", 2, PT, field="amount", row=12)
+        except BseError as e:
+            self.assertNotIn("SECRET", str(e))
+            self.assertIn("amount row 12", str(e))
+
+    def test_other_locale_and_currency_exponent(self):
+        self.assertEqual(parse_money("1,234.50", 2, US), 123450)
+        self.assertEqual(parse_money("(8.99)", 2, US), -899)
+        self.assertEqual(code(parse_money, "1.234,50", 2, US), "E-PARSE-MONEY")
+        self.assertEqual(parse_money("1,234", 0, US), 1234)            # JPY has no minor unit
+        self.assertEqual(code(parse_money, "1,234.5", 0, US), "E-PARSE-PRECISION")
+
+    def test_numeric_cells(self):
+        self.assertEqual(parse_money(12, 2, PT), 1200)
+        self.assertEqual(parse_money(Decimal("1.50"), 2, PT), 150)
+        self.assertEqual(parse_money(8.99, 2, PT), 899)
+        self.assertEqual(code(parse_money, 8.995, 2, PT), "E-PARSE-PRECISION")
+        self.assertEqual(code(parse_money, True, 2, PT), "E-PARSE-MONEY")
+
+
+class DateTests(unittest.TestCase):
+    def test_dates(self):
+        from datetime import datetime, date
+        self.assertEqual(parse_date("2026-11-15", PT), date(2026, 11, 15))
+        self.assertEqual(parse_date("15-11-2026", PT), date(2026, 11, 15))
+        self.assertEqual(parse_date(datetime(2026, 11, 15), PT), date(2026, 11, 15))
+        self.assertEqual(code(parse_date, datetime(2026, 11, 15, 8, 0), PT), "E-PARSE-DATE-TIME")
+        self.assertEqual(code(parse_date, "15.11.2026", PT), "E-PARSE-DATE")
+        self.assertEqual(code(parse_date, "2026-13-01", PT), "E-PARSE-DATE")
+
+    def test_period(self):
+        from datetime import date
+        rx = r"De\s+(\d{4}-\d{2}-\d{2})\s+a\s+(\d{4}-\d{2}-\d{2})"
+        self.assertEqual(parse_period("De 2026-11-15 a 2026-11-24", rx, PT), (date(2026, 11, 15), date(2026, 11, 24)))
+        self.assertEqual(code(parse_period, "De 2026-11-24 a 2026-11-15", rx, PT), "E-PARSE-DATE")
+        self.assertEqual(code(parse_period, "nothing", rx, PT), "E-PARSE-DATE")
+
+
+class ChecksumTests(unittest.TestCase):  # public example numbers
+    def test_known_values(self):
+        self.assertTrue(checksums.nif_ok("999999990"))
+        self.assertFalse(checksums.nif_ok("999999991"))
+        self.assertTrue(checksums.nif_ok("123456789"))
+        self.assertTrue(checksums.nib_ok("000201231234567890154"))
+        self.assertFalse(checksums.nib_ok("000201231234567890155"))
+        self.assertTrue(checksums.iban_ok("PT50000201231234567890154"))
+        self.assertTrue(checksums.iban_ok("PT50 0002 0123 1234 5678 9015 4"))
+        self.assertFalse(checksums.iban_ok("PT51000201231234567890154"))
+        self.assertTrue(checksums.luhn_ok("4111111111111111"))
+        self.assertFalse(checksums.luhn_ok("4111111111111112"))
+
+
+class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
+    def setUp(self):
+        self.h = PiiHasher(base64.urlsafe_b64decode(key(1) + "="), "k1")
+
+    def test_deterministic_normalised_and_domain_separated(self):
+        a = self.h.hash_field("holder_name", "Maria  Teste Silva")
+        self.assertEqual(a, self.h.hash_field("holder_name", " maria teste silva "))
+        self.assertNotEqual(a, self.h.hash_field("account_number", "Maria Teste Silva"))
+        self.assertEqual(len(a), 64)
+        self.assertEqual(self.h.hash_field("account_number", "00112 233-445"),
+                         self.h.hash_field("account_number", "00112233445"))
+
+    def test_key_changes_hash_and_short_key_refused(self):
+        other = PiiHasher(base64.urlsafe_b64decode(key(9) + "="), "k2")
+        self.assertNotEqual(self.h.hash_field("holder_name", "x"), other.hash_field("holder_name", "x"))
+        with self.assertRaises(ValueError):
+            PiiHasher(b"short", "k")
+
+    def test_repr_hides_key(self):
+        self.assertNotIn("key=", repr(self.h).replace("key_id=", ""))
+
+    def test_hmac_known_vector(self):
+        import hmac, hashlib
+        k = b"k" * 32
+        h = PiiHasher(k, "kk")
+        want = hmac.new(k, b"holder_name\x1fabc", hashlib.sha256).hexdigest()
+        self.assertEqual(h.hash_field("holder_name", "ABC"), want)
+
+
+class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
+    def setUp(self):
+        self.hasher = PiiHasher(base64.urlsafe_b64decode(key(1) + "="), "k1")
+        pack = read_toml(PROJECT / "regions" / "PT.toml")
+        self.rules = builtin_rules() + region_rules(pack["rule"])
+
+    def scan(self, text, extra=(), action="redact", seeds=False):
+        s = PiiScanner(list(self.rules) + list(extra), self.hasher, action, 4)
+        if seeds:
+            s.add_seed_name(HOLDER)
+            s.add_seed_account("00112 233445")
+        return s.scan(text)
+
+    def cats(self, r):
+        return sorted(f.category for f in r.findings)
+
+    def test_detectors(self):
+        cases = {
+            "PAGAMENTO NIF 123456789": ["TAX_ID"],
+            "PAGAMENTO NIF 123456788": ["ACCOUNT_LIKE"],     # fails check digit: weak flag only, not redacted
+            "EMPRESA NIF 999999990": ["PHONE"],             # company tax number looks like a mobile number: kept as PHONE (RISK-18)
+            "TRF PT50000201231234567890154": ["BANK_ACCOUNT"],
+            "TRF PT50 0002 0123 1234 5678 9015 4 EXTRA": ["BANK_ACCOUNT"],
+            "NIB 000201231234567890154": ["BANK_ACCOUNT"],
+            "CARTAO 4111 1111 1111 1111": ["CARD"],
+            "CONTACTO joao.teste@example.pt": ["EMAIL"],
+            "MBWAY 912345678": ["PHONE"],
+            "MORADA 4800-123 GUIMARAES": ["ADDRESS_PART"],
+            "COMPRA 1234 PADARIA": [],
+            "UBER P49336930D": [],
+        }
+        for text, expected in cases.items():
+            self.assertEqual(self.cats(self.scan(text)), expected, text)
+
+    def test_redaction_replaces_value_with_token_and_hides_original(self):
+        r = self.scan("PAGAMENTO NIF 123456789 OK")
+        self.assertNotIn("123456789", r.text)
+        self.assertRegex(r.text, r"PAGAMENTO NIF \[PII:TAX_ID:[0-9a-f]{12}\] OK")
+        for f in r.findings:
+            self.assertFalse(hasattr(f, "text") or hasattr(f, "value"))   # findings never hold the match
+
+    def test_same_value_same_token_different_value_different_token(self):
+        a = self.scan("NIF 123456789").text
+        b = self.scan("OUTRO 123456789").text
+        self.assertEqual(a.split("NIF ")[1], b.split("OUTRO ")[1])
+        self.assertEqual(self.scan("NIF 123456788").text, "NIF 123456788")   # weak match is flagged, not redacted
+
+    def test_header_seeds(self):
+        r = self.scan("TRF. MARIA TESTE SILVA", seeds=True)
+        self.assertNotIn("MARIA", r.text)
+        self.assertEqual(r.findings[0].source, "header_seed")
+        r2 = self.scan("transferencia silva maria", seeds=True)         # parts, any order, accents and case folded
+        self.assertNotIn("silva", r2.text)
+        self.assertEqual(self.scan("SILVEIRA LDA", seeds=True).findings, [])   # whole words only
+        r3 = self.scan("DEBITO 00112233445 CONTA", seeds=True)
+        self.assertNotIn("00112233445", r3.text)
+
+    def test_user_word_and_regex_without_code_change(self):   # AC-07
+        words = WordListRule("USR-W", "PERSON_NAME", "user", "redact", PRIORITY["user_word"], ["JOÃO EXEMPLO"])
+        r = self.scan("TRF joao exemplo", extra=[words])
+        self.assertEqual(self.cats(r), ["PERSON_NAME"])
+        rx = RegexRule("USR-R", "CUSTOM", "user", "flag", PRIORITY["user_regex"], r"REF\s?\d{6,}")
+        r = self.scan("PAG REF 123456 X", extra=[rx])
+        self.assertEqual(r.findings[0].action, "flag")
+        self.assertIn("REF 123456", r.text)                         # flag only: text untouched
+
+    def test_global_flag_only_changes_nothing_in_text(self):
+        r = self.scan("NIF 123456789", action="flag")
+        self.assertEqual(r.text, "NIF 123456789")
+        self.assertEqual(r.findings[0].action, "flag")
+        self.assertIsNone(r.findings[0].token)
+
+    def test_longest_span_wins(self):
+        r = self.scan("TRF PT50000201231234567890154")
+        self.assertEqual(len(r.findings), 1)                        # not also NIB, digits, NIF
+
+    def test_fold_is_length_preserving(self):
+        for s in ["ÇÃO İstanbul ß ªº", "MARIA", "Ǆ"]:
+            self.assertEqual(len(fold(s)), len(s))
+
+    def test_counterparty_rule_is_off_by_default_and_works_when_enabled(self):
+        self.assertEqual(self.cats(self.scan("TRF. FULANO DE TAL")), [])
+        pack = read_toml(PROJECT / "regions" / "PT.toml")["rule"]
+        for r in pack:
+            if r["id"] == "PT-TRANSFER-COUNTERPARTY":
+                r["enabled"] = True
+        rules = builtin_rules() + region_rules(pack)
+        out = PiiScanner(rules, self.hasher).scan("TRF. FULANO DE TAL")
+        self.assertTrue(out.text.startswith("TRF. [PII:PERSON_NAME:"))
+
+
+if __name__ == "__main__":
+    unittest.main()

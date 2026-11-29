@@ -1,0 +1,12 @@
+# never commit: real user settings, PII word lists, keys, databases, statements
+user_settings.toml
+pii_rules.user.toml
+*.keys
+*.env
+*.sqlite3
+*.db
+inbox/
+quarantine/
+processed/
+__pycache__/
+*.pyc

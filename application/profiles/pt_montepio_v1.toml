@@ -1,0 +1,46 @@
+schema_version = 1
+
+[profile]
+id = "pt_montepio_v1"
+version = "1.0.0"
+supported_regions    = ["PT"]
+supported_currencies = ["EUR"]
+header_row = 9               # 1-based sheet row of the table header
+row_order  = "asc"           # asc | desc by movement date
+allow_locale_override = false
+
+[locale]
+language = "pt-PT"
+decimal_separator    = ","
+thousands_separators = [".", " ", "\u00a0", "\u202f"]
+negative_styles      = ["leading_minus"]
+date_formats         = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"]
+day_first            = true
+timezone             = "Europe/Lisbon"
+
+[columns]                    # canonical field = heading exactly as in the bank file
+movement_date  = "DATA MOV."
+value_date     = "DATA VALOR"
+description    = "DESCRIÇÃO"
+amount         = "IMPORTÂNCIA"
+ledger_balance = "SALDO CONTABILÍSTICO"
+
+[header_block]
+pairs    = [[1, 2], [3, 4], [5, 6], [7, 8]]     # [label row, value row]
+required = ["currency_code", "account_number", "holder_name", "period_text", "ledger_balance"]
+period_regex = 'De\s+(\d{4}-\d{2}-\d{2})\s+a\s+(\d{4}-\d{2}-\d{2})'
+
+[header_block.labels]        # source label -> canonical field
+"Balcão"                   = "branch_name"
+"Produto da conta"         = "product_name"
+"Moeda"                    = "currency_code"
+"Nª Conta"                 = "account_number"      # identifier: hash only
+"Nome 1º Titular"          = "holder_name"         # identifier: hash only
+"Movimentos"               = "period_text"
+"Data/hora Consulta"       = "queried_at"
+"Saldo Contabilístico"     = "ledger_balance"
+"Saldo Descob. Autorizado" = "overdraft_limit"
+"Saldo Indisponível"       = "unavailable_balance"
+"Saldo Cativo"             = "reserved_balance"
+"Saldo Autorizado"         = "authorised_balance"
+"Saldo Disponível"         = "available_balance"

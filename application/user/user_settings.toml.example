@@ -1,0 +1,14 @@
+# Copy to ~/.config/bse/user_settings.toml (owner-only, mode 600). Never commit the real file.
+schema_version = 1
+
+[source]
+region   = "PT"              # ISO 3166-1 alpha-2, must have a region pack in regions/
+currency = "EUR"             # ISO 4217, must be in reference/currencies.toml
+profile  = "pt_montepio_v1"  # layout profile; must list this region and currency
+
+# [source.overrides]         # only if the profile sets allow_locale_override = true
+# decimal_separator = ","
+
+[pii]
+action     = "redact"                          # "redact" or "flag" (flag only where the environment allows)
+rules_file = "~/.config/bse/pii_rules.user.toml"

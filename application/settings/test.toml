@@ -1,0 +1,23 @@
+schema_version = 1
+
+[environment]
+name = "test"
+
+[database]
+driver = "postgres"
+host = "localhost"
+port = 5432
+dbname = "bse_test"
+user = "bse_app"                    # password from BSE_DB_PASSWORD
+sslmode = "disable"                 # allowed only for localhost; CI service container
+
+[files]
+inbox         = "/tmp/bse/inbox"
+quarantine    = "/tmp/bse/quarantine"
+after_success = "delete"
+
+[pii]
+allow_flag_only = true
+
+[logging]
+level = "INFO"
