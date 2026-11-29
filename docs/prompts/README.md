@@ -21,3 +21,5 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-013 | 13_github_app_instead_of_oauth_app.md | Use a GitHub App instead of an OAuth app |
 | P-014 | 14_push_code_and_artifacts_to_repo.md | Push all code and project artifacts to the repository |
 | P-015 | 15_download_all_latest_files.md | Provide all latest project files to download |
+| P-016 | 16_fix_helpers_import_and_sync_with_github.md | Sync with GitHub repo; fix Pylance unresolved import in devtool.py |
+| P-017 | 17_document_test_fixture_fixes.md | Record the test fixes and their rationale in the audit trail |

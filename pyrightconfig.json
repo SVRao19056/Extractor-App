@@ -1,0 +1,6 @@
+{
+  "include": ["application", "scripts"],
+  "exclude": ["**/__pycache__", ".venv"],
+  "extraPaths": ["application/src", "application/tests"],
+  "pythonVersion": "3.11"
+}
