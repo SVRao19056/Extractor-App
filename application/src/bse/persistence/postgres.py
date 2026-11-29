@@ -70,9 +70,9 @@ class PostgresRepository(Repository):
     def _insert_id(self, sql, params, id_col):  # not used: insert_transaction is overridden
         raise NotImplementedError
 
-    def statement_exists(self, account_hash, period_from, period_to, currency):
-        return super().statement_exists(account_hash, date.fromisoformat(period_from),
-                                        date.fromisoformat(period_to), currency)
+    def statement_data_exists(self, account_hash, period_from, period_to, currency, row_fingerprints):
+        return super().statement_data_exists(account_hash, date.fromisoformat(period_from),
+                                             date.fromisoformat(period_to), currency, row_fingerprints)
 
     def _script(self, sql):
         try:

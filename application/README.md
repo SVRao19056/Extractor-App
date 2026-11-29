@@ -24,6 +24,7 @@ python3 -m bse db migrate                  # creates ~/.local/share/bse/dev.sqli
 cp statement.xlsx ~/bse/inbox/
 python3 -m bse extract statement.xlsx --dry-run
 python3 -m bse extract statement.xlsx
+python3 -m bse watch                    # foreground watcher; Ctrl+C to stop
 python3 -m bse audit verify
 ```
 Exit codes: 0 ok (including DUPLICATE), 1 internal, 2 settings or keys, 3 file rejected (quarantined), 4 database, 5 audit chain broken.
@@ -36,10 +37,13 @@ The shipped profile is `pt_montepio_v1` (Portugal, EUR). A new region or bank ne
 ## Environments
 `settings/{dev,test,staging,prod}.toml` hold the per-environment values; secrets come only from environment variables.
 Select with `--env` or `BSE_ENV` (there is no default). The `user_settings.toml` layer can change only the allow-listed keys.
+Set `[watcher].poll_seconds` per environment (valid range 1–3600 seconds); it defaults to 5 seconds for local development.
+The watcher waits for two unchanged scans, processes files sequentially, and routes SUCCESS/NO_ACTION to `files.archive`
+and FAILURE to `files.errors`. See `../deployment_checklist.md` before deploying or changing environment paths.
 
 ## Tests
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v     # 63 tests, synthetic data only
+PYTHONPATH=src python3 -m unittest discover -s tests -v     # 77 tests; synthetic data, 2 platform-specific skips
 ```
 
 ## Status and known gaps

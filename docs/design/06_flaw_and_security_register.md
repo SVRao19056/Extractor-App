@@ -61,13 +61,14 @@ Severity: H high, M medium, L low (author's design-time judgement). Status: Open
 | RISK-20 | No hash-pinned `requirements.lock` and no vulnerability scan yet (no network when built) | M | Declared dependencies are only `openpyxl` and `defusedxml` | Open | Generate the lock with hashes and run the scanner before release (SEC-15) |
 | RISK-21 | Detection depends on rules: on the real template only two weak nine-digit flags were found, and one description starts with a transfer prefix. The counterparty-name rule is shipped disabled (D-03), so a name in that text would be stored readable unless the name is in the user word list | H | User word list, optional rule, findings counts in the summary | Open (D-03) | Decide D-03 for the real data before loading more statements |
 | RISK-22 | A rejected or failed run before the audit key and database are available is not recorded in the audit table | L | Reported on stderr with a code | Accepted | Is stderr capture sufficient in Staging and Production? |
+| RISK-23 | Weak long-digit detection can mistake merchant trip or order IDs for account-like PII | L | `BI-LONGDIGITS` only matches standalone digits, excluding word-, dot-, slash- and hyphen-adjacent strings; descriptions force-redact matches | Mitigated by design | Review future examples of standalone false positives |
 
 ## 4. Open decisions (need the user's answer)
 
 | ID | Decision | Options | Author's default in the design |
 |----|----------|---------|--------------------------------|
 | D-01 | How to honour "same column headings": physical column names | (a) ASCII names plus heading map and view (as designed); (b) quoted original headings as column names; (c) NUMERIC columns showing decimals instead of minor units | (a); the view shows minor units |
-| D-02 | Default action for detected PII in the description | redact with token; flag only | redact with token; flag-only only where the environment allows |
+| D-02 | Action for detected PII in the description | redact with token; flag only | always redact with token before persistence, regardless of global or per-rule flag-only settings |
 | D-03 | Counterparty names after transfer prefixes | redact (rule enabled); keep (rule disabled) | disabled, because names are useful for budgeting but are PII |
 | D-04 | What happens to the original workbook after success | keep; archive with retention; delete | keep in Dev, delete elsewhere |
 | D-05 | Duplicate transactions across overlapping statements | handle in Extract; hand to Transform using the stored fingerprint | hand to Transform |
@@ -80,6 +81,7 @@ Use this table for anything found later: by a human, an agent review, a test, or
 | Flaw ID | Date found | Found by (person, agent, tool) | Where (document and section, or code path) | Description | Sev | Type (design, code, dependency, configuration) | Fixed in (application version and dependency versions) | Verified by (test ID or review) | Status |
 |---------|------------|--------------------------------|--------------------------------------------|-------------|-----|--------------------------------------------------|--------------------------------------------------------|----------------------------------|--------|
 | F-000 | 2026-11-27 | author | `06` section 3 | Register created; risks RISK-01 to RISK-17 recorded above at design time | n/a | design | n/a | n/a | Baseline |
+| F-001 | 2026-11-29 | User | `application/src/bse/privacy/rules.py`, `BI-LONGDIGITS` | Slash-delimited merchant trip identifier was matched as `ACCOUNT_LIKE` and tokenized in a transaction description | L | code | stand-alone numeric boundary refinement | PII scanner and pipeline regression tests | Fixed |
 
 ## 6. Reviewer checklist (for people or agents)
 

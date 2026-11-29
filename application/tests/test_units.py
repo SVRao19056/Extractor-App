@@ -156,6 +156,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         cases = {
             "PAGAMENTO NIF 123456789": ["TAX_ID"],
             "PAGAMENTO NIF 123456788": ["ACCOUNT_LIKE"],     # fails check digit: weak flag only, not redacted
+            "COMPRA BOLT.EU/O/123456788": [],                # merchant trip ID in URL path, not standalone PII
             "EMPRESA NIF 999999990": ["PHONE"],             # company tax number looks like a mobile number: kept as PHONE (RISK-18)
             "TRF PT50000201231234567890154": ["BANK_ACCOUNT"],
             "TRF PT50 0002 0123 1234 5678 9015 4 EXTRA": ["BANK_ACCOUNT"],
@@ -265,7 +266,7 @@ class CliTests(unittest.TestCase):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None)
         settings = SimpleNamespace(
-            env="dev", warnings=[], logging={"level": "INFO"},
+            env="dev", warnings=[], logging={"level": "INFO"}, watcher={"poll_seconds": 5},
             public_dict=lambda: {"database": {"driver": "sqlite"}}, user_rules_file="rules.toml",
         )
         ctx = SimpleNamespace(

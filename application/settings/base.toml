@@ -24,3 +24,6 @@ token_hex_len = 12
 
 [logging]
 level = "INFO"
+
+[watcher]
+poll_seconds = 5

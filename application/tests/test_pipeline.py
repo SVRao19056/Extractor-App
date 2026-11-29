@@ -25,6 +25,53 @@ class Base(unittest.TestCase):
 
 
 class LoadTests(Base):
+    def test_revision_migration_preserves_legacy_statement_rows(self):
+        e = Env()
+        self.addCleanup(e.cleanup)
+        con = sqlite3.connect(e.db)
+        self.addCleanup(con.close)
+        con.execute("PRAGMA foreign_keys = ON")
+        for migration in ("0001_core.sql", "0002_view_pt_montepio_v1.sql"):
+            sql = (PROJECT.parent / "database" / "migrations" / "sqlite" / migration).read_text(encoding="utf-8")
+            con.executescript(sql)
+        con.execute(
+            """INSERT INTO extract_run
+               (run_id, started_at, environment, app_version, profile_id, profile_version, region_code,
+                currency_code, settings_digest, hmac_key_id, input_file_sha256, input_file_name, status)
+               VALUES ('run-legacy', '2026-11-29T00:00:00Z', 'dev', '0.1.0', 'profile', '1', 'PT',
+                       'EUR', 'digest', 'key1', 'sha256', 'statement.xlsx', 'COMPLETED')"""
+        )
+        con.execute(
+            """INSERT INTO statement
+               (statement_id, run_id, region_code, currency_code, account_hash, holder_hash, hmac_key_id,
+                period_from, period_to)
+               VALUES ('statement-legacy', 'run-legacy', 'PT', 'EUR', 'account', 'holder', 'key1',
+                       '2026-11-15', '2026-11-24')"""
+        )
+        con.execute(
+            """INSERT INTO statement_transaction
+               (statement_id, row_no, movement_date, value_date, description, amount_minor,
+                ledger_balance_minor, row_fingerprint)
+               VALUES ('statement-legacy', 10, '2026-11-16', '2026-11-16', 'synthetic', -100, 1000, 'fp1')"""
+        )
+        con.commit()
+        migration = (PROJECT.parent / "database" / "migrations" / "sqlite" /
+                     "0003_statement_revisions_and_run_outcomes.sql").read_text(encoding="utf-8")
+        con.executescript(migration)
+        self.assertEqual(con.execute("SELECT statement_id FROM statement").fetchall(), [("statement-legacy",)])
+        self.assertEqual(con.execute("SELECT statement_id, row_fingerprint FROM statement_transaction").fetchall(),
+                         [("statement-legacy", "fp1")])
+        self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+        con.execute(
+            """INSERT INTO statement
+               (statement_id, run_id, region_code, currency_code, account_hash, holder_hash, hmac_key_id,
+                period_from, period_to)
+               VALUES ('statement-revision', 'run-legacy', 'PT', 'EUR', 'account', 'holder', 'key1',
+                       '2026-11-15', '2026-11-24')"""
+        )
+        con.commit()
+        con.close()
+
     def test_loads_statement_and_rows(self):  # T-01, AC-01, AC-03, AC-09
         e = self.make_env(user_words=["LAR SANTA CASA"], user_regex=[(r"REF\s?\d{6,}", "flag")])
         e.workbook()
@@ -79,7 +126,8 @@ class LoadTests(Base):
         self.assertIn("[PII:CARD:", desc[15])
         self.assertIn("[PII:EMAIL:", desc[16])
         self.assertIn("[PII:PERSON_NAME:", desc[11])                           # holder name from the header
-        self.assertIn("REF 123456", desc[19])                                  # user regex is flag only
+        self.assertNotIn("REF 123456", desc[19])                               # findings are always redacted in descriptions
+        self.assertIn("[PII:CUSTOM:", desc[19])
         self.assertIn("[PII:PERSON_NAME:", desc[19])                           # user word list redacts
         self.assertEqual(e.sql("SELECT pii_flag FROM statement_transaction WHERE row_no = 10")[0][0], 0)
         rows = e.sql("SELECT rule_source, category, token FROM pii_finding")
@@ -87,6 +135,25 @@ class LoadTests(Base):
         self.assertTrue({"header_seed", "region", "builtin", "user"} <= sources)
         cols = [c[1] for c in e.sql("PRAGMA table_info(pii_finding)")]
         self.assertFalse({"text", "value", "match", "original"} & set(cols))
+
+    def test_description_pii_is_redacted_when_global_action_is_flag(self):
+        e = self.make_env(pii_action="flag")
+        e.workbook()
+        e.run("statement.xlsx")
+        desc = e.sql("SELECT description FROM statement_transaction WHERE row_no = 12")[0][0]
+        self.assertNotIn("123456789", desc)
+        self.assertIn("[PII:TAX_ID:", desc)
+        action = e.sql(
+            "SELECT action FROM pii_finding WHERE field_name = 'description' AND category = 'TAX_ID'"
+        )[0][0]
+        self.assertEqual(action, "redact")
+
+    def test_slash_delimited_trip_identifier_is_not_redacted(self):
+        e = self.make_env()
+        description = "COMPRA BOLT.EU/O/123456788"
+        e.workbook(txns=[("2026-11-16", description, -899)])
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+        self.assertEqual(e.sql("SELECT description FROM statement_transaction")[0][0], description)
 
     def test_sql_metacharacters_stored_literally(self):  # T-12, SEC-06
         e = self.make_env()
@@ -99,13 +166,33 @@ class LoadTests(Base):
     def test_duplicate_is_skipped(self):  # T-08, AC-08
         e = self.make_env()
         e.workbook()
-        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
-        r2 = e.run("statement.xlsx")
+        r1 = e.run("statement.xlsx")
+        self.assertEqual(r1.status, "COMPLETED")
+        e.workbook("renamed.xlsx")
+        r2 = e.run("renamed.xlsx")
         self.assertEqual((r2.status, r2.exit_code), ("DUPLICATE", 0))
         self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 1)
         self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS))
         self.assertEqual([x[0] for x in e.sql("SELECT status FROM extract_run ORDER BY started_at, rowid")],
                          ["COMPLETED", "DUPLICATE"])
+        self.assertEqual(e.sql("SELECT outcome, rows_added FROM v_import_run WHERE run_id = ?", (r1.run_id,))[0],
+                         ("SUCCESS", len(TXNS)))
+        self.assertEqual(e.sql("SELECT outcome, rows_added FROM v_import_run WHERE run_id = ?", (r2.run_id,))[0],
+                         ("NO_ACTION", 0))
+        self.assertEqual(e.sql("SELECT import_file_name FROM v_import_run WHERE run_id = ?", (r2.run_id,))[0][0],
+                         "renamed.xlsx")
+
+    def test_changed_rows_are_imported_as_a_statement_revision(self):
+        e = self.make_env()
+        e.workbook()
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+        revised = list(TXNS)
+        revised[0] = (revised[0][0], revised[0][1] + " ONLINE", revised[0][2])
+        e.workbook("revision.xlsx", txns=revised)
+        result = e.run("revision.xlsx")
+        self.assertEqual(result.status, "COMPLETED")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 2)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], 2 * len(TXNS))
 
     def test_dry_run_writes_no_data(self):  # FR-19
         e = self.make_env()
@@ -135,6 +222,7 @@ class LoadTests(Base):
         for table in ("statement", "statement_transaction", "pii_finding", "source_heading_map"):
             self.assertEqual(e.sql(f"SELECT COUNT(*) FROM {table}")[0][0], 0, table)
         self.assertEqual(e.sql("SELECT status, reason_code FROM extract_run")[0], ("FAILED", "E-DB-WRITE"))
+        self.assertEqual(e.sql("SELECT outcome, rows_added FROM v_import_run")[0], ("FAILURE", 0))
         self.assertTrue((e.inbox / "statement.xlsx").exists())          # left in the inbox for retry
 
     def test_after_success_delete_and_archive(self):
@@ -154,6 +242,7 @@ class RejectionTests(Base):
         self.assertEqual((r.status, r.code), ("REJECTED", code))
         self.assertEqual(env.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
         self.assertEqual(env.sql("SELECT status, reason_code FROM extract_run")[0], ("REJECTED", code))
+        self.assertEqual(env.sql("SELECT outcome, rows_added FROM v_import_run")[0], ("FAILURE", 0))
         q = list(env.quarantine.glob("*.xlsx")) if env.quarantine.exists() else []
         self.assertEqual(len(q), 1 if quarantined else 0)
         if quarantined:

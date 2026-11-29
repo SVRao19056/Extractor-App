@@ -24,3 +24,7 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-016 | 16_fix_helpers_import_and_sync_with_github.md | Sync with GitHub repo; fix Pylance unresolved import in devtool.py |
 | P-017 | 17_document_test_fixture_fixes.md | Record the test fixes and their rationale in the audit trail |
 | P-018 | 18_commit_and_audit_linkage_convention.md | Document commit and audit-trail linkage conventions for this and future projects |
+| P-019 | 19_force_redact_description_pii.md | Always mask detected PII in transaction descriptions |
+| P-020 | 20_inbox_watcher_and_data_duplicates.md | Watch inbox files, persist outcomes and compare transaction data for duplicates |
+| P-021 | 21_configurable_watcher_frequency_and_deployment.md | Configure watcher polling by environment and document deployment settings |
+| P-022 | 22_false_positive_trip_identifier.md | Avoid redacting a slash-delimited merchant trip identifier as account-like PII |

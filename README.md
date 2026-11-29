@@ -9,10 +9,10 @@ No AI model runs on customer data.
 
 | Folder | Contents | Status |
 |--------|----------|--------|
-| `application/` | Python package `bse`, settings, layout profiles, region packs, 63 tests | Working (v0.1.0) |
+| `application/` | Python package `bse`, settings, layout profiles, region packs, 77 tests (2 platform-specific skips) | Working (v0.1.0) |
 | `database/` | SQL migrations (SQLite and PostgreSQL), PostgreSQL roles template | SQLite tested; PostgreSQL **untested** |
 | `ui/` | Plan and security rules for a future local UI | **No UI built yet** |
-| `docs/design/` | SRS, SAD, HLD, LLD, software versions, flaw and security register (with diagrams) | Written |
+| `docs/` | Design and security review set, deployment checklist, prompts, audit trail and presentation | Maintained |
 | `docs/presentation/` | Management overview deck (13 slides, speaker notes; figures are illustrative assumptions) | Written |
 | `docs/prompts/`, `docs/audit_trail/` | Every request word for word; dated log of work and decisions | Maintained |
 | `scripts/` | Local developer scripts | See below |
@@ -22,17 +22,20 @@ No AI model runs on customer data.
 Needs Python 3.11 or newer. The scripts work on macOS, Linux and Windows (`python scripts/devtool.py ...`).
 
 ```bash
-python3 scripts/devtool.py test      # 63 unit and end-to-end tests (synthetic data only, no install needed)
+python3 scripts/devtool.py test      # 77 unit and end-to-end tests (synthetic data only; 2 platform-specific skips)
 python3 scripts/devtool.py smoke     # isolated end-to-end run with a synthetic statement in a throw-away home folder
 python3 scripts/devtool.py check     # compile check, tests, and bandit / pip-audit when installed
 python3 scripts/devtool.py setup     # optional: create .venv and install the package (needs network)
 python3 scripts/devtool.py init      # dev keys, user settings from the example, database migration
 python3 scripts/devtool.py bse extract statement.xlsx --dry-run     # run the CLI with your dev keys loaded
+python3 scripts/devtool.py bse watch                               # foreground inbox watcher (Ctrl+C to stop)
 python3 scripts/devtool.py reset --yes                                # delete the dev database
 ```
 Shell shortcuts: `scripts/test.sh`, `scripts/smoke.sh`, `scripts/dev.sh <command>`.
 
 Use **synthetic files** for testing. Real statements belong only where the design allows (see `docs/design/06_flaw_and_security_register.md`, SEC-12).
+
+Deployment configuration and pre-release steps, including environment-specific watcher polling and folder/database/key settings, are in [`docs/deployment_checklist.md`](docs/deployment_checklist.md).
 
 ## Project conventions
 

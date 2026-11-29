@@ -129,7 +129,8 @@ def builtin_rules() -> list[PiiRule]:
         ChecksumRule("BI-PAN", "CARD", "builtin", "redact", p["checksum"], "pan"),
         RegexRule("BI-PHONE-INTL", "PHONE", "builtin", "redact", p["builtin"],
                   r"(?<!\w)\+\d{1,3}[ .\-]?\d(?:[ .\-]?\d){6,12}(?!\d)"),
-        RegexRule("BI-LONGDIGITS", "ACCOUNT_LIKE", "builtin", "flag", p["weak"], r"(?<!\d)\d{9,}(?!\d)"),
+        RegexRule("BI-LONGDIGITS", "ACCOUNT_LIKE", "builtin", "flag", p["weak"],
+                  r"(?<![\w./-])\d{9,}(?![\w./-])"),
     ]
 
 

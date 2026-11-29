@@ -108,11 +108,21 @@ class Repository(ABC):
         sets = ",".join(f"{c}={self.ph}" for c in cols)
         self._execute(f"UPDATE extract_run SET {sets} WHERE run_id={self.ph}", tuple(fields[c] for c in cols) + (run_id,))
 
-    def statement_exists(self, account_hash: str, period_from: str, period_to: str, currency: str) -> bool:
+    def statement_data_exists(self, account_hash: str, period_from: str, period_to: str, currency: str,
+                              row_fingerprints: list[str]) -> bool:
         rows = self._execute(
-            f"SELECT 1 FROM statement WHERE account_hash={self.ph} AND period_from={self.ph} "
-            f"AND period_to={self.ph} AND currency_code={self.ph}", (account_hash, period_from, period_to, currency))
-        return bool(rows)
+            f"SELECT s.statement_id, t.row_fingerprint FROM statement s "
+            f"LEFT JOIN statement_transaction t ON t.statement_id=s.statement_id "
+            f"WHERE s.account_hash={self.ph} AND s.period_from={self.ph} AND s.period_to={self.ph} "
+            f"AND s.currency_code={self.ph} ORDER BY s.statement_id",
+            (account_hash, period_from, period_to, currency))
+        existing: dict[str, list[str]] = {}
+        for statement_id, fingerprint in rows:
+            existing.setdefault(statement_id, [])
+            if fingerprint is not None:
+                existing[statement_id].append(fingerprint)
+        expected = sorted(row_fingerprints)
+        return any(sorted(fingerprints) == expected for fingerprints in existing.values())
 
     def upsert_heading_map(self, profile_id: str, columns: dict) -> None:
         for ordinal, (canon, heading) in enumerate(columns.items(), start=1):

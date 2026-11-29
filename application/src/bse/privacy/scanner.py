@@ -53,7 +53,7 @@ class PiiScanner:
             for cat, words in self._seed_words.items()
         ]
 
-    def scan(self, text: str) -> ScanResult:
+    def scan(self, text: str, *, force_redact: bool = False) -> ScanResult:
         if not text:
             return ScanResult(text)
         folded = fold(text)
@@ -68,7 +68,7 @@ class PiiScanner:
         chosen.sort(key=lambda s: s.start)
         findings, out = [], text
         for s in reversed(chosen):
-            action = "flag" if self._flag_all else s.action
+            action = "redact" if force_redact else ("flag" if self._flag_all else s.action)
             token = self._hasher.token(s.category, text[s.start:s.end]) if action == "redact" else None
             if token:
                 out = out[:s.start] + token + out[s.end:]

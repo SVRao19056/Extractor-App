@@ -15,7 +15,7 @@ Define **what** the system must do before design. The system performs the **Extr
 - Read one statement workbook that follows a configured layout (the current template: Portuguese retail account export, header block in rows 1 to 8, table header in row 9).
 - Extract the header block (statement dates, balances, account identifiers) and every transaction row.
 - Hash personally identifiable information (PII) with a keyed one-way hash.
-- Scan the free-text description column for PII and apply the configured action.
+- Scan the free-text description column for PII and redact every detected span with a token before persistence.
 - Interpret numbers, dates and currency according to the **source region and currency chosen by the user**.
 - Load into a local database for development, with settings that move the same code to Dev, Testing, Staging and Production.
 - Keep a tamper-evident runtime audit trail.
@@ -66,19 +66,21 @@ Priority uses MoSCoW (M must, S should, C could). Verification: T test, I inspec
 | FR-05 | The system shall retain the source column headings: stored as a heading map per profile and exposed by a database view for the shipped profile. | M | P-001 | I |
 | FR-06 | The system shall extract the header block (rows above the table: branch, product, currency, account number, holder name, period, query date and time, six balances) into a statement record. | M | P-001 | T |
 | FR-07 | The system shall store **no plaintext PII** from the header block: holder name and account number are stored only as keyed one-way hashes. | M | P-001 | T |
-| FR-08 | The system shall scan each description (and the header-block free-text fields) for PII using (a) built-in detectors, (b) the region pack for the active region, (c) values seeded from the header block, and (d) words and patterns in the user rules file; and apply the configured action (redact with token, or flag only). | M | A-1 | T |
+| FR-08 | The system shall scan each description and header-block free-text field for PII using (a) built-in detectors, (b) the region pack for the active region, (c) values seeded from the header block, and (d) words and patterns in the user rules file. Every detected description span shall be replaced by a token before persistence, regardless of global or per-rule flag-only settings; header-block free-text fields use the configured action. | M | A-1 | T |
 | FR-09 | The system shall parse numbers and dates according to the locale rules of the active profile, strictly (a value that does not match the locale pattern is rejected, never guessed). | M | A-2 | T |
 | FR-10 | The system shall compare the currency stated in the file (template cell labelled `Moeda`) with the configured currency and reject the file on mismatch. No conversion is performed. | M | A-2 | T |
 | FR-11 | The system shall store monetary amounts as integers in the currency's minor unit (exponent from the ISO 4217 table), never as floating point. | M | A-2, C-03 | T |
 | FR-12 | The system shall run validations: header match, cell types, running-balance reconciliation, movement dates within the statement period. Reconciliation and period checks are warnings by default and can be set to reject. | S | P-001 | T |
-| FR-13 | The system shall be idempotent per statement: loading the same account, period and currency again shall be skipped and reported as DUPLICATE. | M | C-01 | T |
+| FR-13 | The system shall compare the multiset of transaction-row fingerprints for the same account, period and currency; an exact match shall be skipped as DUPLICATE, while changed data shall be stored as a new statement revision. | M | P-020 | T |
 | FR-14 | The system shall select behaviour for Dev, Testing, Staging and Production solely through configuration layers; no environment name is tested in business logic. | M | P-001 | I |
 | FR-15 | The system shall write a run record and append-only audit events (tamper-evident chain) for every run, including rejected and failed runs. | M | P-002, C-03 | T |
-| FR-16 | The system shall load a statement atomically: all rows and findings or none. A rejected file shall be moved to a quarantine folder with a reason code. | M | C-03 | T |
+| FR-16 | The system shall load a statement atomically: all rows and findings or none. In watcher mode, SUCCESS and NO_ACTION files shall move to the processed folder and FAILURE files to the errors folder with a reason code; one-file CLI rejections retain quarantine handling. | M | P-020 | T |
 | FR-17 | The system shall let the settings owner change region, currency, profile and PII rules only through the user settings and rules files, validated against a schema; every change is detected and audited at next run (digest of effective settings). | M | A-1, A-2 | T |
 | FR-18 | The system shall print a run summary (counts, warnings, codes) that contains no PII and no raw cell values. | S | C-03 | T |
 | FR-19 | The system shall offer a dry-run mode that parses, validates and scans but writes nothing except the audit event. | S | C-03 | D |
 | FR-20 | The system shall not call any AI model while processing statement data. An optional diagnostic extension may exist but is disabled by default and receives no row data. | M | C-04 | I |
+| FR-21 | The system shall provide a foreground inbox watcher that accepts `.xlsx` files only after two consecutive unchanged size/modified-time scans, processes files sequentially, and supports graceful stop with Ctrl+C. | M | P-020 | T |
+| FR-22 | The system shall expose each import's PII-scrubbed file name, outcome (SUCCESS, NO_ACTION, FAILURE), and rows added in persistent run history. | M | P-020 | T |
 
 ### 3.2 What changes with source region and currency (FR-02, FR-09, FR-10, FR-11)
 
@@ -105,6 +107,7 @@ Priority uses MoSCoW (M must, S should, C could). Verification: T test, I inspec
 | NFR-06 | Observability: structured logs using a field allow-list; log level per environment. | M | I |
 | NFR-07 | Maintainability: documentation set kept in step with code; flaws and fixes logged in the register. | M | I |
 | NFR-08 | Reproducibility: each run stores the application version, profile version, hash key id and a digest of effective non-secret settings. | M | T |
+| NFR-09 | Watcher polling frequency shall be configurable per environment; the local development default is five seconds. | S | P-021 | T |
 
 ### 3.4 Security requirements
 
@@ -213,7 +216,7 @@ flowchart LR
 |-----------------------|-----------------|------------------|-----------|-----------|----------|
 | DATA MOV. | movement_date | date | DATE | none | as is |
 | DATA VALOR | value_date | date | DATE | none | as is |
-| DESCRIÇÃO | description | text | TEXT | **may contain PII** | scanned, detected spans replaced by token (default) |
+| DESCRIÇÃO | description | text | TEXT | **may contain PII** | scanned, all detected spans replaced by token before persistence |
 | IMPORTÂNCIA | amount | text with decimal comma | INTEGER minor units | financial | strict locale parse |
 | SALDO CONTABILÍSTICO | ledger_balance | text with decimal comma | INTEGER minor units | financial | strict locale parse |
 

@@ -15,7 +15,12 @@ sslrootcert = "/etc/bse/ca.pem"
 [files]
 inbox         = "/var/bse/inbox"
 quarantine    = "/var/bse/quarantine"
+archive       = "/var/bse/processed"
+errors        = "/var/bse/errors"
 after_success = "delete"
+
+[watcher]
+poll_seconds = 5
 
 [pii]
 allow_flag_only = false

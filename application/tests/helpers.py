@@ -80,6 +80,7 @@ class Env:
         for d in ("profiles", "regions", "reference", "settings"):
             shutil.copytree(PROJECT / d, self.cfg / d)
         self.inbox, self.quarantine = self.tmp / "inbox", self.tmp / "quarantine"
+        self.errors = self.tmp / "errors"
         self.db = self.tmp / "data" / "test.sqlite3"
         self.inbox.mkdir(); (self.tmp / "data").mkdir(mode=0o700)
         (self.cfg / "settings" / "dev.toml").write_text(f'''schema_version = 1
@@ -92,6 +93,7 @@ path = "{self.db.as_posix()}"
 inbox = "{self.inbox.as_posix()}"
 quarantine = "{self.quarantine.as_posix()}"
 archive = "{(self.tmp / 'processed').as_posix()}"
+errors = "{self.errors.as_posix()}"
 after_success = "keep"
 [pii]
 allow_flag_only = true

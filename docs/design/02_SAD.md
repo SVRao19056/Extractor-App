@@ -42,10 +42,10 @@ External integrations at run time are limited to: the inbox folder, the database
 
 | Container | Technology (see `05_software_versions.md`) | Responsibility |
 |-----------|--------------------------------------------|----------------|
-| `bse` CLI process | Python | Orchestrates one run; short-lived; no listening port |
+| `bse` CLI process | Python | Runs one extraction or a foreground inbox watcher; no listening port |
 | Settings and profile files | TOML files | Base, per-environment, user settings, region packs, layout profiles, PII rules, currency table |
 | Database | SQLite (development), PostgreSQL (other environments) | Statements, transactions, PII findings, run records, audit events |
-| Inbox, quarantine, archive folders | File system | Untrusted input, rejected files, optional retention |
+| Inbox, quarantine, processed, errors folders | File system | Untrusted input, rejected files, terminal file routing and retention |
 
 There is no server, queue or web tier. If an agent runtime invokes the tool, it does so by running the CLI; the agent runtime is not part of this system.
 
@@ -109,9 +109,9 @@ flowchart LR
 | ADR-04 | Four configuration layers: base file < environment file < user settings < environment variables (secrets only). Each layer may set only its allowed keys. | Moves code between environments without edits; limits what a user file can change | One flat file; code constants | RISK-06 |
 | ADR-05 | **Source profile and region pack**: region (ISO 3166-1), currency (ISO 4217) and layout profile are user settings; the profile holds headings, locale rules and header-block map; the region pack holds regional PII detectors | Template is Portugal and EUR today; other banks and countries differ in language, separators, dates, identifiers | Hard-coded Portuguese parsing | RISK-04, RISK-09 |
 | ADR-06 | Money stored as integer minor units with the currency's exponent; strict locale parsing; no floats | Avoids rounding errors and the `1,234` / `1.234` ambiguity | DECIMAL in SQLite (no exact type), floats | RISK-04 |
-| ADR-07 | Atomic load per statement; unique key on account hash, period and currency | Safe re-runs | Row-by-row commit | none |
+| ADR-07 | Atomic load; an indexed account/period/currency identity groups revisions, while row-fingerprint multisets determine exact duplicates | Safe re-runs without discarding changed statement data | One unique statement per identity | none |
 | ADR-08 | Runtime audit events chained with HMAC under a separate audit key; append-only privileges | Tamper evidence even if the DB is writable | Plain log table | RISK-08 |
-| ADR-09 | PII action default is **redact with token**; `flag_only` allowed only where the environment file permits it | The description must stay readable but known PII must not persist | Hash whole description (rejected by A-1) | D-02 |
+| ADR-09 | Detected PII in transaction descriptions is always **redacted with a token**, regardless of global or per-rule `flag_only`; configured flag-only behavior remains available for other scanned fields where the environment permits it | Preserve useful transaction text while ensuring detected description PII does not persist in readable form | Store flagged spans unchanged (rejected for transaction descriptions); hash whole description (rejected by A-1) | D-02 |
 | ADR-10 | Physical column names are ASCII snake_case; source headings stored in a heading map and exposed by a view for the shipped profile | Portable SQL, no dynamic DDL from configuration | Quoted original headings as column names | D-01 |
 
 ## 6. Deployment view

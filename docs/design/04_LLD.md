@@ -17,6 +17,7 @@ bse/
   src/bse/
     cli.py                     # M9  commands, exit codes
     pipeline.py                # M9  orchestration of one run
+    watcher.py                 # M10 stable polling and file routing
     errors.py, logs.py         # typed errors, allow-listed logging
     settings.py                # M1  layered loader, allow-list
     context.py                 # M2  SourceContext, CurrencyRegistry
@@ -292,7 +293,9 @@ action = "redact"
 enabled = false              # shipped disabled: counterparty names are often needed for budgeting (D-03)
 ```
 
-Built-in rules (all regions, in code): `BI-EMAIL` (regex), `BI-IBAN` (candidate regex plus mod-97), `BI-PAN` (13 to 19 digits with optional separators plus Luhn), `BI-PHONE-INTL` (international format), `BI-LONGDIGITS` (9 or more consecutive digits not matched by another rule; **flag only**, because references and order numbers produce false positives).
+Built-in rules (all regions, in code): `BI-EMAIL` (regex), `BI-IBAN` (candidate regex plus mod-97), `BI-PAN` (13 to 19 digits with optional separators plus Luhn), `BI-PHONE-INTL` (international format), `BI-LONGDIGITS` (9 or more standalone consecutive digits not matched by another rule; **flag only**). Long digit strings embedded in words, dotted domains, slash-delimited URL paths or hyphenated references are not treated as this weak account-like candidate.
+
+Before transaction descriptions are persisted, the pipeline forces redaction for every matched span, including findings whose rule or global action is flag-only. Standalone long numeric references can still be false positives; tune configured rules to reduce them. Only PII recognized by the configured detectors and rules can be masked.
 
 User rules (`pii_rules.user.toml`, owner-only, **sensitive**):
 ```toml
@@ -326,7 +329,11 @@ path   = "~/.local/share/bse/dev.sqlite3"   # outside the repository, created wi
 [files]
 inbox = "~/bse/inbox"
 quarantine = "~/bse/quarantine"
+archive = "~/bse/processed"    # watcher success and no-action destination
+errors = "~/bse/errors"        # watcher failure destination
 after_success = "keep"
+[watcher]
+poll_seconds = 5               # environment override; 1..3600
 [pii]
 allow_flag_only = true
 [logging]
@@ -348,14 +355,23 @@ sslrootcert = "/etc/bse/ca.pem"
 [files]
 inbox = "/var/bse/inbox"
 quarantine = "/var/bse/quarantine"
+archive = "/var/bse/processed"
+errors = "/var/bse/errors"
 after_success = "delete"
+[watcher]
+poll_seconds = 5
 [pii]
 allow_flag_only = false
 [logging]
 level = "INFO"
 ```
 
-### 3.5 Base limits (`settings/base.toml`)
+### 3.5 Watcher and run history
+`watcher.poll_seconds` is an integer from 1 to 3600, set in `base.toml` and overridable in each environment file; development explicitly uses 5 seconds. The foreground watcher accepts only direct, non-symlink `.xlsx` files and waits for two consecutive scans with the same size and modification time. Producers should write to a temporary name and atomically rename into the inbox when possible. Files are processed sequentially. `COMPLETED` and exact `DUPLICATE` runs route to the processed folder; `REJECTED` and `FAILED` runs route to the errors folder with a code-only reason sidecar.
+
+The duplicate lookup scopes by keyed account hash, period and currency, then compares the complete multiset of row fingerprints. An exact match becomes `DUPLICATE` / `NO_ACTION`; changed rows become a new statement revision. `v_import_run` exposes the scrubbed import file name, mapped outcome and rows added (`rows_loaded`).
+
+### 3.6 Base limits (`settings/base.toml`)
 ```toml
 schema_version = 1
 [limits]
@@ -377,7 +393,7 @@ seed_min_part_len = 4
 token_hex_len = 12
 ```
 
-### 3.6 Currency table (`reference/currencies.toml`)
+### 3.7 Currency table (`reference/currencies.toml`)
 ```toml
 schema_version = 1
 table_date = "2026-11-27"           # review against ISO 4217 amendments (RISK-11)
@@ -393,7 +409,7 @@ exponent = 0
 ```
 Only a subset is shipped at first; unknown codes are rejected, never guessed.
 
-### 3.7 Environment variables (secrets and selection)
+### 3.8 Environment variables (secrets and selection)
 | Variable | Meaning | Rule |
 |----------|---------|------|
 | `BSE_ENV` | `dev`, `test`, `staging`, `prod` | selects layer 2 file |
@@ -546,7 +562,7 @@ CREATE TABLE statement (
   reserved_balance_minor      INTEGER,
   authorised_balance_minor    INTEGER,
   available_balance_minor     INTEGER,
-  UNIQUE (account_hash, period_from, period_to, currency_code)
+  UNIQUE (account_hash, period_from, period_to, currency_code) -- created by 0001; removed by 0003
 );
 
 CREATE TABLE statement_transaction (

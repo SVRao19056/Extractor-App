@@ -21,6 +21,7 @@ Written so that a human or another agent can review the design for **design flaw
 | 4 | `04_LLD.md` | Low-Level Design: classes, algorithms, configuration schemas, DDL, error codes, tests | Class, sequence, database schema |
 | 5 | `05_software_versions.md` | Versions of every integrated tool, how they were verified, update policy | none |
 | 6 | `06_flaw_and_security_register.md` | Threat model, known design risks, open decisions, template to log flaws fixed later | none |
+| — | `../deployment_checklist.md` | Environment configuration and deployment readiness checklist | none |
 
 ## ID conventions
 `FR-` functional requirement, `NFR-` non-functional, `SEC-` security requirement, `UC-` use case, `ADR-` architecture decision, `RISK-` design or security risk, `D-` open decision, `E-` / `W-` error / warning code, `P-` prompt.

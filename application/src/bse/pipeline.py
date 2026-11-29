@@ -83,7 +83,7 @@ def _after_success(path: Path | None, settings: Settings, run_id: str) -> None:
 
 
 def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_run: bool = False,
-                environ=None) -> RunResult:
+                defer_file_routing: bool = False, environ=None) -> RunResult:
     run_id = str(uuid.uuid4())
     warnings: Counter = Counter()
     for w in settings.warnings + ctx.warnings:
@@ -175,7 +175,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
 
             txns, findings = [], []
             for t in table:
-                res = scanner.scan(t.description)
+                res = scanner.scan(t.description, force_redact=True)
                 txns.append({
                     "row_no": t.row_no, "movement_date": t.movement_date.isoformat(),
                     "value_date": t.value_date.isoformat(), "description": res.text,
@@ -203,9 +203,12 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             if dry_run:
                 finish("DRY_RUN", event="RUN_DRY")
                 return result
-            if repo.statement_exists(account_hash, period_from.isoformat(), period_to.isoformat(), ctx.currency.code):
+            row_fingerprints = [txn["row_fingerprint"] for txn in txns]
+            if repo.statement_data_exists(account_hash, period_from.isoformat(), period_to.isoformat(),
+                                          ctx.currency.code, row_fingerprints):
                 finish("DUPLICATE", event="RUN_DUPLICATE")
-                _after_success(path, settings, run_id)
+                if not defer_file_routing:
+                    _after_success(path, settings, run_id)
                 return result
 
             statement_id = str(uuid.uuid4())
@@ -237,12 +240,14 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                 raise
             result.rows_loaded = len(txns)
             finish("COMPLETED", event="RUN_COMPLETED")
-            _after_success(path, settings, run_id)
+            if not defer_file_routing:
+                _after_success(path, settings, run_id)
             return result
 
         except BseError as exc:
             repo_failed = exc.is_db
-            if not repo_failed and exc.quarantine and path is not None and not dry_run and path.exists():
+            if (not defer_file_routing and not repo_failed and exc.quarantine and path is not None
+                    and not dry_run and path.exists()):
                 try:
                     _quarantine(path, Path(settings.files["quarantine"]), run_id, exc.code)
                 except OSError:

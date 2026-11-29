@@ -11,7 +11,11 @@ path   = "~/.local/share/bse/dev.sqlite3"   # outside the repository; created wi
 inbox         = "~/bse/inbox"
 quarantine    = "~/bse/quarantine"
 archive       = "~/bse/processed"
+errors        = "~/bse/errors"
 after_success = "keep"
+
+[watcher]
+poll_seconds = 5
 
 [pii]
 allow_flag_only = true

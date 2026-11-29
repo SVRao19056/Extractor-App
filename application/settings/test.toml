@@ -14,7 +14,12 @@ sslmode = "disable"                 # allowed only for localhost; CI service con
 [files]
 inbox         = "/tmp/bse/inbox"
 quarantine    = "/tmp/bse/quarantine"
+archive       = "/tmp/bse/processed"
+errors        = "/tmp/bse/errors"
 after_success = "delete"
+
+[watcher]
+poll_seconds = 5
 
 [pii]
 allow_flag_only = true

@@ -20,7 +20,8 @@ LIMIT_KEYS = ("max_file_bytes", "max_uncompressed_bytes", "max_zip_entries", "ma
 SECTION_KEYS: dict[str, frozenset[str]] = {
     "environment": frozenset({"name"}),
     "database": frozenset({"driver", "path", "host", "port", "dbname", "user", "sslmode", "sslrootcert"}),
-    "files": frozenset({"inbox", "quarantine", "archive", "after_success"}),
+    "files": frozenset({"inbox", "quarantine", "archive", "errors", "after_success"}),
+    "watcher": frozenset({"poll_seconds"}),
     "pii": frozenset({"action", "allow_flag_only", "seed_min_part_len"}),
     "logging": frozenset({"level"}),
     "limits": frozenset(LIMIT_KEYS),
@@ -41,6 +42,7 @@ class Settings:
     env: str
     database: dict
     files: dict
+    watcher: dict
     logging: dict
     limits: dict
     validation: dict
@@ -55,7 +57,8 @@ class Settings:
     def public_dict(self) -> dict:
         """Effective non-secret settings (no keys, no passwords: those never enter settings)."""
         return {
-            "env": self.env, "database": self.database, "files": self.files, "logging": self.logging,
+            "env": self.env, "database": self.database, "files": self.files, "watcher": self.watcher,
+            "logging": self.logging,
             "limits": self.limits, "validation": self.validation,
             "pii": {k: v for k, v in self.pii.items()},
             "hashing": self.hashing, "source": self.source,
@@ -148,6 +151,10 @@ def _validate(cfg: dict, env: str) -> None:
         raise bad("files.after_success")
     if files["after_success"] == "archive" and not files.get("archive"):
         raise BseError("E-CFG-MISSING", "files.archive")
+    files.setdefault("errors", files["quarantine"])
+    poll_seconds = cfg.get("watcher", {}).get("poll_seconds")
+    if not isinstance(poll_seconds, int) or isinstance(poll_seconds, bool) or not 1 <= poll_seconds <= 3600:
+        raise bad("watcher.poll_seconds must be an integer from 1 to 3600")
     pii = cfg.get("pii", {})
     if pii.get("action") not in ("redact", "flag"):
         raise bad("pii.action")
@@ -215,7 +222,7 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
         warnings.append("W-PII-FLAG-ONLY")
     rules = user.get("pii", {}).get("rules_file")
     return Settings(
-        env=env, database=cfg["database"], files=cfg["files"], logging=cfg["logging"],
+        env=env, database=cfg["database"], files=cfg["files"], watcher=cfg["watcher"], logging=cfg["logging"],
         limits=cfg["limits"], validation=cfg["validation"], pii=cfg["pii"], hashing=cfg["hashing"],
         source=source, user_rules_file=Path(os.path.expanduser(rules)) if rules else None,
         config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings),

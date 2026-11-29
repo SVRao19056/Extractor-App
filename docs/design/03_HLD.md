@@ -7,7 +7,7 @@
 | Realises | SRS 0.2.0, SAD 0.2.0 |
 
 ## 1. Overview
-One short-lived command-line process performs one extract run: it resolves settings, accepts one file, parses it according to the active **source context** (region, currency, layout profile), hashes identifiers, scans descriptions for PII, validates, and loads atomically into the environment database while recording an audit trail.
+The command-line process performs one extract run or stays in the foreground as an inbox watcher. The watcher waits for two unchanged scans, processes stable `.xlsx` files sequentially, and uses the same extraction pipeline: resolve settings, parse under the active **source context**, hash identifiers, scan descriptions, validate, load atomically and record an audit trail.
 
 ## 2. Module structure
 
@@ -22,6 +22,7 @@ One short-lived command-line process performs one extract run: it resolves setti
 | M7 | `persistence` | Repository interface, SQLite and PostgreSQL adapters, migrations | FR-13, FR-16, SEC-06 to SEC-08 |
 | M8 | `audit` | Run record, chained audit events, allow-listed logging | FR-15, SEC-09 |
 | M9 | `cli` | Orchestration, dry-run, summary, quarantine and archive handling | FR-01, FR-16, FR-18, FR-19 |
+| M10 | `watcher` | Configurable foreground polling, stable-file detection, sequential processing and terminal file routing | FR-16, FR-21, FR-22, NFR-09 |
 
 ### 2.1 Component diagram
 ```mermaid
@@ -35,10 +36,15 @@ flowchart LR
     VAL["M6 Validator"]
     REP["M7 Repository"]
     AUD["M8 Audit and logging"]
+    WATCH["M10 Inbox watcher"]
+    FS[("Inbox, processed and errors")]
     CFG[("Config files")]
     DB[("Database")]
     SEC[("Secrets")]
     CLI --> SET
+    CLI --> WATCH
+    WATCH --> FS
+    WATCH --> RD
     SET --> CFG
     SET --> CTX
     CTX --> CFG
@@ -81,7 +87,7 @@ Where the context is used: the **parsers** (separators, dates, time zone, headin
 | Layer | File | Who edits | May set |
 |-------|------|-----------|---------|
 | 1 | `settings/base.toml` | Maintainers (version controlled) | All defaults, limits |
-| 2 | `settings/<env>.toml` | Maintainers or deployment | database, logging, limits, `pii.allow_flag_only`, after-success rule |
+| 2 | `settings/<env>.toml` | Maintainers or deployment | database, logging, limits, `watcher.poll_seconds`, file paths and retention policy, `pii.allow_flag_only` |
 | 3 | `user_settings.toml` | Settings owner (owner-only file, no secrets) | **Only**: `source.region`, `source.currency`, `source.profile`, `source.overrides.*`, `pii.action`, `pii.rules_file`, and lowering limits |
 | 4 | Environment variables `BSE_*` | Deployment / secret store | environment name, keys, key id, database password |
 
@@ -104,7 +110,7 @@ flowchart LR
     P7(("7 Load atomically"))
     P8(("8 Record audit"))
     D1[("D1 Config files")]
-    D2[("D2 Inbox and quarantine")]
+    D2[("D2 Inbox, processed, errors and quarantine")]
     D3[("D3 Database")]
     USR --> D1
     D1 --> P1
@@ -168,7 +174,7 @@ flowchart TD
     M --> N{"All values parse strictly?"}
     N -- "no" --> Q
     N -- "yes" --> O["Hash holder name and account number"]
-    O --> P["Scan descriptions for PII, apply action"]
+    O --> P["Scan descriptions for PII and redact all detected spans"]
     P --> R["Reconcile balances and check period"]
     R --> S{"Dry run?"}
     S -- "yes" --> T["Audit and print summary"]
@@ -258,7 +264,8 @@ Full column list, types, keys and indexes: `04_LLD.md` section 5 (database schem
 - Amounts are integer minor units; the exponent comes from the currency table and is not stored per row (derivable from `currency_code`).
 - The heading map keeps the **source headings** (C-02) per profile; physical columns are ASCII names (ADR-10, D-01).
 - `description` holds the scrubbed text; `pii_finding` holds rule id, category and token, never the original value.
-- Statement uniqueness: account hash, period, currency (FR-13).
+- Statement identity lookup: account hash, period and currency. Exact duplicate detection compares the full multiset of row fingerprints; changed rows create a new revision (FR-13). Migration `0003` removes the former unique constraint and adds a lookup index.
+- `v_import_run` maps `COMPLETED` to `SUCCESS`, `DUPLICATE` to `NO_ACTION`, and rejected/failed runs to `FAILURE`; `rows_loaded` is exposed as `rows_added`.
 
 ## 7. Run lifecycle (state machine)
 
@@ -274,7 +281,7 @@ stateDiagram-v2
     Parsed --> Scanned: identifiers hashed and PII scanned
     Scanned --> Validated: checks done
     Validated --> Skipped: dry run
-    Validated --> Duplicate: statement exists
+    Validated --> Duplicate: matching row-fingerprint set exists
     Validated --> Loading: begin transaction
     Loading --> Completed: commit
     Loading --> Failed: error and rollback
@@ -287,11 +294,13 @@ stateDiagram-v2
 
 | State | Persisted `status` | Audit event | File disposition |
 |-------|--------------------|-------------|------------------|
-| Rejected | REJECTED | `RUN_REJECTED` with code | moved to quarantine |
-| Duplicate | DUPLICATE | `RUN_DUPLICATE` | after-success rule |
-| Completed | COMPLETED | `RUN_COMPLETED` | after-success rule |
-| Failed | FAILED | `RUN_FAILED` with code | left in inbox for retry |
+| Rejected | REJECTED | `RUN_REJECTED` with code | CLI quarantine; watcher errors folder |
+| Duplicate | DUPLICATE | `RUN_DUPLICATE` | CLI after-success rule; watcher processed folder |
+| Completed | COMPLETED | `RUN_COMPLETED` | CLI after-success rule; watcher processed folder |
+| Failed | FAILED | `RUN_FAILED` with code | CLI left in inbox; watcher errors folder |
 | Skipped (dry run) | none (no write) | `RUN_DRY` | left in inbox |
+
+In watcher mode, the persisted outcomes are presented as `SUCCESS`, `NO_ACTION` or `FAILURE`; successful and exact-duplicate inputs move to `files.archive` (processed), while rejected and failed inputs move to `files.errors`. The one-file CLI continues to apply `files.after_success` and `files.quarantine`.
 
 ## 8. Error handling strategy
 Fail closed. Rejection before load never leaves partial data. Warnings (`W-`) are counted and stored in the run record. Messages contain codes and counts only. Details in `04_LLD.md` section 8.

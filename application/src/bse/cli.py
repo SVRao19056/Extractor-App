@@ -19,6 +19,7 @@ from .persistence import open_repository
 from .pipeline import run_extract
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .settings import load_keys, load_settings
+from .watcher import watch_inbox
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
@@ -74,6 +75,27 @@ def cmd_extract(args) -> int:
     return result.exit_code
 
 
+def cmd_watch(args) -> int:
+    try:
+        settings = _load(args)
+        load_keys()
+        ctx = build_context(settings)
+        user_rules(settings.user_rules_file)
+        repo = open_repository(settings.database)
+        try:
+            repo.check_schema()
+        finally:
+            repo.close()
+        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds)
+    except KeyboardInterrupt:
+        print("watcher stopped")
+        return 0
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+    return 0
+
+
 def cmd_settings_validate(args) -> int:
     try:
         settings = _load(args)
@@ -85,7 +107,8 @@ def cmd_settings_validate(args) -> int:
         return exc.exit_code
     print(f"settings OK env={settings.env} region={ctx.region_code} currency={ctx.currency.code} "
           f"exponent={ctx.currency.exponent} profile={ctx.profile.profile_id} rules={len(rules)} "
-          f"user_rules={len(urules)} warnings={','.join(settings.warnings + ctx.warnings) or 'none'}")
+          f"user_rules={len(urules)} watcher_poll_seconds={settings.watcher['poll_seconds']} "
+          f"warnings={','.join(settings.warnings + ctx.warnings) or 'none'}")
     return 0
 
 
@@ -178,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("file")
     e.add_argument("--dry-run", action="store_true")
     e.set_defaults(fn=cmd_extract)
+
+    w = sub.add_parser("watch", parents=[common], help="watch the inbox and process stable workbooks")
+    w.add_argument("--poll-seconds", type=int, help="override watcher.poll_seconds for this run")
+    w.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("settings", help="inspect settings")
     ss = s.add_subparsers(dest="sub", required=True)
