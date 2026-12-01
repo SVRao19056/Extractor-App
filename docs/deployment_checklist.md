@@ -2,6 +2,17 @@
 
 Complete this checklist separately for Testing, Staging and Production. Development defaults to SQLite and a five-second watcher interval. Do not use real statements in Dev or Testing.
 
+## Promotion approvals and review
+
+- [ ] Obtain and record all required email approvals before promoting the version.
+- [ ] For QA and UAT promotions, email the completed checklist to a peer for review, then email it to the next-level reporting manager for approval. Record both responses and the approval timestamp.
+- [ ] For Production promotions, obtain the peer review and next-level manager approval, plus approval from two additional levels of management. Record all four approvers and timestamps.
+- [ ] Keep at least four eligible, delegated approvers in the active approval distribution for each promotion. Include primary approvers and covered delegates in the request.
+- [ ] Before the approval deadline, check responder availability. If an automatic Out of Office reply is received or a responder is in an all-day meeting, do not count that response as approval; assign a replacement delegate and continue to a sufficient four-person approver pool.
+- [ ] Track every approval message, decline, absence, delegate assignment and escalation in the promotion record. Do not promote if an approval is pending or if the required approval chain is incomplete.
+- [ ] Review the approval distribution for approvers who have left the company. Remove them, record the departure or removal in the promotion record, and require the remaining approvers to update and reassign ownership to an active replacement. Confirm the replacement before promotion.
+- [ ] Re-send the checklist to replacement approvers and obtain written approval. Verify that the replacement is authorized for the target environment and approval level.
+
 ## Environment and settings
 
 - [ ] Set `BSE_ENV` (or `--env`) to the intended environment and review `application/settings/<env>.toml`.
