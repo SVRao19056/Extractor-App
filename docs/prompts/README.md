@@ -29,3 +29,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-021 | 21_configurable_watcher_frequency_and_deployment.md | Configure watcher polling by environment and document deployment settings |
 | P-022 | 22_false_positive_trip_identifier.md | Avoid redacting a slash-delimited merchant trip identifier as account-like PII |
 | P-023 | 23_deployment_approval_governance.md | Require peer, manager and additional approval levels, with availability and departed-manager controls |
+| P-024 | 24_user_pii_rules_guide.md | Add supported categories and a user guide for creating PII rules with pseudodata |
