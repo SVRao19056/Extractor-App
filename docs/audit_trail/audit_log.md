@@ -94,8 +94,8 @@ No PII or raw statement values are recorded here.
 | 87 | 2026-12-17 | User | Prompt received | Requested segment-specific error message codes and general end-user descriptions, plus bounded retries for recoverable failures. Implementation commit: `ba2538f`. | P-026 |
 | 88 | 2026-12-17 | User | Finding | Inbox processing could stop appearing to make progress because legacy `.xls` entries were ignored by the watcher rather than classified and routed. Implementation commit: `075f2f1`. | P-027 |
 | 89 | 2026-12-17 | Copilot | File changed | Updated the watcher to consider `.xls` candidates and route unsupported legacy files to errors/terminal routing instead of silently ignoring them; preserved the source suffix for private quarantine moves and added a focused watcher regression test. Implementation commit: `075f2f1`. | P-027 |
-| 90 | 2026-12-17 | User | Prompt received | Preserve original inbox filenames in terminal routing and append `.error` or `.processed` instead of using GUID-based names. | P-028 |
-| 91 | 2026-12-17 | Copilot | File changed | Terminal routing keeps the original full filename and appends `.error` or `.processed`, with run-ID collision fallback names and reason sidecars. | P-028 |
+| 90 | 2026-12-17 | User | Prompt received | Preserve original inbox filenames in terminal routing and append `.error` or `.processed` instead of using GUID-based names. Implementation commit: `4634e98`. | P-028 |
+| 91 | 2026-12-17 | Copilot | File changed | Terminal routing keeps the original full filename and appends `.error` or `.processed`, with run-ID collision fallback names and reason sidecars. Implementation commit: `4634e98`. | P-028 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
