@@ -30,7 +30,10 @@ def _route(path: Path, result: RunResult, processed: Path, errors: Path) -> None
         return
     try:
         if result.status in ("COMPLETED", "DUPLICATE"):
-            _move_private(path, processed, f"{result.run_id}.xlsx")
+            terminal_name = f"{path.name}.processed"
+            if (processed / terminal_name).exists():
+                terminal_name = f"{terminal_name}.{result.run_id}"
+            _move_private(path, processed, terminal_name)
         elif result.status in ("REJECTED", "FAILED"):
             _quarantine(path, errors, result.run_id, result.code or "E-INTERNAL")
         else:

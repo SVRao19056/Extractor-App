@@ -62,14 +62,19 @@ def _move_private(src: Path, dest_dir: Path, name: str) -> Path:
     return dest
 
 
+def _unique_terminal_name(directory: Path, name: str, run_id: str) -> str:
+    if not (directory / name).exists():
+        return name
+    return f"{name}.{run_id}"
+
+
 def _quarantine(path: Path, qdir: Path, run_id: str, code: str) -> None:
-    suffix = path.suffix.lower()
-    if suffix not in (".xlsx", ".xls"):
-        suffix = ".xlsx"
-    dest = _move_private(path, qdir, f"{run_id}{suffix}")
-    (qdir / f"{run_id}.reason").write_text(code + "\n", encoding="utf-8")
+    error_name = _unique_terminal_name(qdir, f"{path.name}.error", run_id)
+    dest = _move_private(path, qdir, error_name)
+    reason_name = f"{error_name}.reason"
+    (qdir / reason_name).write_text(code + "\n", encoding="utf-8")
     try:
-        (qdir / f"{run_id}.reason").chmod(0o600)
+        (qdir / reason_name).chmod(0o600)
     except OSError:
         pass
     del dest

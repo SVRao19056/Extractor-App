@@ -243,7 +243,7 @@ class RejectionTests(Base):
         self.assertEqual(env.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
         self.assertEqual(env.sql("SELECT status, reason_code FROM extract_run")[0], ("REJECTED", code))
         self.assertEqual(env.sql("SELECT outcome, rows_added FROM v_import_run")[0], ("FAILURE", 0))
-        q = list(env.quarantine.glob("*.xlsx")) if env.quarantine.exists() else []
+        q = (list(env.quarantine.glob("*.error")) if env.quarantine.exists() else [])
         self.assertEqual(len(q), 1 if quarantined else 0)
         if quarantined:
             self.assertFalse((env.inbox / name).exists())
