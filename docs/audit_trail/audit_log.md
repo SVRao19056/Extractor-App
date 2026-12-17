@@ -91,6 +91,7 @@ No PII or raw statement values are recorded here.
 | 84 | 2026-12-07 | Copilot | File changed | Listed the accepted categories in the TOML example, replaced the example word values with fictional placeholders, and added a user guide for private file setup, word lists, regex rules, supported categories, and validation. Implementation commit: `845c25b`. | P-024 |
 | 85 | 2026-12-17 | User | Prompt received | Requested a configurable identity-registration and MFA feature, IP-derived read-only profile confirmation, bounded security sessions, sensitive-operation reauthentication, lockout/unlock, separate audit, development test UI, and 95% identity test coverage. | P-025 |
 | 86 | 2026-12-17 | Copilot | Decision | Adopted 300-second maximum replace-on-reauthentication sessions, operation-scoped proofs for approved sensitive operations, three-attempt lockout default, IP-derived city/region/country read-only inference, and a separate identity audit chain. | P-025 |
+| 87 | 2026-12-17 | User | Prompt received | Requested segment-specific error message codes and general end-user descriptions, plus bounded retries for recoverable failures. | P-026 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

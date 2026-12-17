@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from bse.identity.audit import IdentityAuditLogger
 from bse.identity.crypto import (PasswordHasher, decrypt_text, encrypt_text, keyed_hash,
                                  totp_code, totp_verify)
+from bse.identity.errors import CodedIdentityError, RetryPolicy, retry_recoverable
 from bse.identity.service import (IdentityError, IdentityPolicy, IdentityService,
                                   ReauthenticationRequired, SensitiveOperation)
 
@@ -60,6 +61,49 @@ class IdentityAuditTests(unittest.TestCase):
         self.assertTrue(audit.verify())
         audit.events[0]["detail"]["safe"] = False
         self.assertFalse(audit.verify())
+
+
+class IdentityErrorTests(unittest.TestCase):
+    def test_error_catalog_and_end_user_description(self):
+        error = CodedIdentityError("E-MFA-PROVIDER")
+        self.assertEqual(error.code, "E-MFA-PROVIDER")
+        self.assertEqual(error.category, "MFA")
+        self.assertTrue(error.retryable)
+        self.assertIn("temporarily unavailable", error.description)
+
+    def test_recoverable_retry_succeeds(self):
+        calls = {"count": 0}
+
+        def operation():
+            calls["count"] += 1
+            if calls["count"] < 3:
+                error = CodedIdentityError("E-DB-TIMEOUT")
+                raise error
+            return "ok"
+
+        result = retry_recoverable(operation, RetryPolicy(attempts=3, base_seconds=0),
+                                   sleep=lambda _seconds: None)
+        self.assertEqual(result, "ok")
+        self.assertEqual(calls["count"], 3)
+
+    def test_non_recoverable_is_not_retried(self):
+        calls = {"count": 0}
+
+        def operation():
+            calls["count"] += 1
+            raise CodedIdentityError("E-DB-CONFLICT")
+
+        with self.assertRaises(CodedIdentityError):
+            retry_recoverable(operation, sleep=lambda _seconds: None)
+        self.assertEqual(calls["count"], 1)
+
+    def test_retry_policy_validation(self):
+        with self.assertRaises(ValueError):
+            RetryPolicy(attempts=0)
+        with self.assertRaises(ValueError):
+            RetryPolicy(base_seconds=-1)
+        with self.assertRaises(ValueError):
+            RetryPolicy(base_seconds=2, max_seconds=1)
 
 
 class IdentityServiceTests(unittest.TestCase):

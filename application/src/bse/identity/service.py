@@ -14,14 +14,17 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .audit import IdentityAuditLogger
 from .crypto import PasswordHasher, decrypt_text, encrypt_text, keyed_hash, totp_verify
+from .errors import CodedIdentityError, ERROR_CATALOG, retry_recoverable
 
 
-class ReauthenticationRequired(Exception):
-    pass
+class ReauthenticationRequired(CodedIdentityError):
+    def __init__(self, internal_detail: str = ""):
+        super().__init__("E-UI-SESSION", internal_detail)
 
 
-class IdentityError(Exception):
-    pass
+class IdentityError(CodedIdentityError):
+    def __init__(self, internal_detail: str = "", code: str = "E-APP-AUTH"):
+        super().__init__(code if code in ERROR_CATALOG else "E-APP-AUTH", internal_detail)
 
 
 class SensitiveOperation(str, Enum):
@@ -159,7 +162,12 @@ class IdentityService:
         return user_id
 
     def infer_profile(self, user_id: str, ip: str) -> ProfileInference:
-        inference = self.geo.infer(ip)
+        try:
+            inference = retry_recoverable(lambda: self.geo.infer(ip))
+        except Exception as exc:
+            if getattr(exc, "retryable", False):
+                raise CodedIdentityError("E-GEO-PROVIDER", type(exc).__name__) from exc
+            raise
         if not 0 <= inference.confidence <= 1:
             raise IdentityError("invalid geolocation confidence")
         user = self.users[user_id]
@@ -233,7 +241,10 @@ class IdentityService:
         destination = decrypt_text(user.email_encrypted if method == "email"
                                    else user.phone_encrypted, self.master_key)
         if self.notifier:
-            self.notifier.send(destination, f"Security code: {code}")
+            try:
+                retry_recoverable(lambda: self.notifier.send(destination, f"Security code: {code}"))
+            except Exception as exc:
+                raise CodedIdentityError("E-MFA-PROVIDER", type(exc).__name__) from exc
         self.audit.event("MFA_CHALLENGE_ISSUED", user.user_id, {"method": method})
         return challenge_id
 

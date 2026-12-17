@@ -75,3 +75,20 @@ Registered users are notified through MFA infrastructure when failures or lockou
 | Operation proof lifetime | 120 seconds |
 | Profile confirmation | required/low-confidence mismatch challenges MFA |
 | Sensitive operations | initial set listed above |
+
+## Error codes and retries
+
+End-user messages are separated from internal details. Codes identify the UI, application,
+MFA, geolocation, database, or audit segment while the catalog provides a safe general
+description. Internal provider/database exception names may be recorded only in protected
+diagnostics, never returned as end-user text.
+
+Recoverable provider, geolocation, database, and audit failures are eligible for bounded,
+configurable retries with exponential backoff and jitter. Authentication, lockout, MFA-code,
+validation, policy-conflict, and proof-scope failures are not blindly retried because retrying
+them could create lockout/account-abuse or replay risk. Provider and database failures should
+default to three attempts, but security-sensitive operations must remain subject to independent
+attempt limits and account lockout policy.
+
+The catalog includes `E-UI-*`, `E-APP-*`, `E-MFA-*`, `E-GEO-*`, `E-DB-*`, and `E-AUDIT-*`
+codes. See `bse.identity.errors.ERROR_CATALOG` for the complete development reference.
