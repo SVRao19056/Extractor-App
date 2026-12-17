@@ -92,8 +92,8 @@ No PII or raw statement values are recorded here.
 | 85 | 2026-12-17 | User | Prompt received | Requested a configurable identity-registration and MFA feature, IP-derived read-only profile confirmation, bounded security sessions, sensitive-operation reauthentication, lockout/unlock, separate audit, development test UI, and 95% identity test coverage. Implementation commit: `8ba458b`. | P-025 |
 | 86 | 2026-12-17 | Copilot | Decision | Adopted 300-second maximum replace-on-reauthentication sessions, operation-scoped proofs for approved sensitive operations, three-attempt lockout default, IP-derived city/region/country read-only inference, and a separate identity audit chain. Implementation commit: `8ba458b`. | P-025 |
 | 87 | 2026-12-17 | User | Prompt received | Requested segment-specific error message codes and general end-user descriptions, plus bounded retries for recoverable failures. Implementation commit: `ba2538f`. | P-026 |
-| 88 | 2026-12-17 | User | Finding | Inbox processing could stop appearing to make progress because legacy `.xls` entries were ignored by the watcher rather than classified and routed. | P-027 |
-| 89 | 2026-12-17 | Copilot | File changed | Updated the watcher to consider `.xls` candidates and route unsupported legacy files to errors/terminal routing instead of silently ignoring them; preserved the source suffix for private quarantine moves and added a focused watcher regression test. | P-027 |
+| 88 | 2026-12-17 | User | Finding | Inbox processing could stop appearing to make progress because legacy `.xls` entries were ignored by the watcher rather than classified and routed. Implementation commit: `075f2f1`. | P-027 |
+| 89 | 2026-12-17 | Copilot | File changed | Updated the watcher to consider `.xls` candidates and route unsupported legacy files to errors/terminal routing instead of silently ignoring them; preserved the source suffix for private quarantine moves and added a focused watcher regression test. Implementation commit: `075f2f1`. | P-027 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
