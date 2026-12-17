@@ -59,7 +59,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
             raise BseError("E-FILE-ACCESS", "unable to scan inbox") from None
 
         for path in entries:
-            if path.is_symlink() or not path.is_file() or path.suffix.lower() != ".xlsx":
+            if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (".xlsx", ".xls"):
                 continue
             present.add(path)
             try:

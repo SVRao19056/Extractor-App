@@ -63,6 +63,19 @@ class WatcherTests(unittest.TestCase):
         self.assertEqual((self.env.errors / "run-failure.reason").read_text(encoding="utf-8").strip(),
                          "E-FILE-FORMAT")
 
+    def test_legacy_xls_is_routed_as_a_format_failure(self):
+        workbook = self.env.workbook()
+        legacy = workbook.with_suffix(".xls")
+        workbook.rename(legacy)
+        result = RunResult("run-legacy-xls", "REJECTED", code="E-FILE-FORMAT")
+        with patch("bse.watcher.run_extract", return_value=result), \
+             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
+            with self.assertRaises(KeyboardInterrupt):
+                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        self.assertTrue((self.env.errors / "run-legacy-xls.xls").is_file())
+        self.assertEqual((self.env.errors / "run-legacy-xls.reason").read_text(encoding="utf-8").strip(),
+                         "E-FILE-FORMAT")
+
     def test_processed_folder_cannot_be_inside_inbox(self):
         settings = self.env.settings()
         settings.files["archive"] = str(self.env.inbox / "processed")

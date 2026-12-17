@@ -32,3 +32,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-024 | 24_user_pii_rules_guide.md | Add supported categories and a user guide for creating PII rules with pseudodata |
 | P-025 | 25_identity_mfa_security_feature.md | Implement configurable identity registration, MFA, IP-derived profile confirmation, bounded sessions, sensitive-operation reauthentication and 95% identity tests |
 | P-026 | 26_identity_error_codes_retries.md | Add segment-specific identity error codes, safe descriptions and bounded retries for recoverable failures |
+| P-027 | 27_watcher_legacy_xls_routing.md | Route legacy XLS inbox entries as format failures instead of silently ignoring them |

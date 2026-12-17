@@ -63,7 +63,10 @@ def _move_private(src: Path, dest_dir: Path, name: str) -> Path:
 
 
 def _quarantine(path: Path, qdir: Path, run_id: str, code: str) -> None:
-    dest = _move_private(path, qdir, f"{run_id}.xlsx")
+    suffix = path.suffix.lower()
+    if suffix not in (".xlsx", ".xls"):
+        suffix = ".xlsx"
+    dest = _move_private(path, qdir, f"{run_id}{suffix}")
     (qdir / f"{run_id}.reason").write_text(code + "\n", encoding="utf-8")
     try:
         (qdir / f"{run_id}.reason").chmod(0o600)
