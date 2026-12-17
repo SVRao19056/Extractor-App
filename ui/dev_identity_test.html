@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'none'; script-src 'none'; connect-src 'none'">
+  <title>Identity Security - Development Test UI</title>
+  <style>
+    body { max-width: 960px; margin: 2rem auto; font-family: sans-serif; }
+    fieldset { margin-bottom: 1rem; }
+    input, select, button { margin: .25rem; }
+    #audit { white-space: pre-wrap; background: #eee; min-height: 4rem; }
+  </style>
+</head>
+<body>
+  <h1>Identity security test structure (development only)</h1>
+  <p>This is a non-executable UI contract. Do not connect production secrets or real user data.</p>
+
+  <fieldset>
+    <legend>Registration</legend>
+    <label>Email <input name="email" type="email"></label>
+    <label>Phone <input name="phone" type="tel"></label>
+    <label>Password <input name="password" type="password"></label>
+    <label>Default MFA
+      <select name="default_mfa"><option>email</option><option>phone</option><option>totp</option></select>
+    </label>
+  </fieldset>
+
+  <fieldset>
+    <legend>IP-derived profile (read-only)</legend>
+    <dl>
+      <dt>City</dt><dd>Inferred value</dd>
+      <dt>Region</dt><dd>Inferred value</dd>
+      <dt>Country</dt><dd>Inferred value</dd>
+      <dt>Source/confidence</dt><dd>Provider / confidence</dd>
+    </dl>
+    <button type="button">Confirm inferred profile</button>
+    <button type="button">Report inaccurate</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Sign-in / MFA / lockout</legend>
+    <label>Credentials <input name="credentials"></label>
+    <label>MFA method
+      <select name="mfa_method"><option>email</option><option>phone</option><option>totp</option></select>
+    </label>
+    <label>MFA code <input name="mfa_code"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Security session / sensitive operation</legend>
+    <label>Operation
+      <select name="operation">
+        <option>mfa_change</option><option>contact_change</option><option>password_change</option>
+        <option>recovery_change</option><option>account_lock_change</option>
+        <option>authenticator_change</option><option>recovery_codes_change</option>
+        <option>account_delete</option>
+      </select>
+    </label>
+    <button type="button">Require re-authentication</button>
+    <button type="button">Consume operation proof</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Safe audit/failure view</legend>
+    <div id="audit">No credentials, OTPs, secrets, raw IP addresses, or plaintext contacts should appear.</div>
+  </fieldset>
+</body>
+</html>

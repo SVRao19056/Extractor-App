@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Bank statement Extract agent: xlsx to database, keyed-hash PII, config-driven PII scan"
 requires-python = ">=3.11"
 # Runtime dependencies are pinned with hashes in requirements.lock (see documentation/05_software_versions.md)
-dependencies = ["openpyxl", "defusedxml"]
+dependencies = ["openpyxl", "defusedxml", "argon2-cffi", "cryptography"]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]"]
@@ -18,3 +18,11 @@ bse = "bse.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.coverage.run]
+source = ["bse.identity"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true

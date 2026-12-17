@@ -44,7 +44,12 @@ and FAILURE to `files.errors`. See `../deployment_checklist.md` before deploying
 ## Tests
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v     # 77 tests; synthetic data, 2 platform-specific skips
+PYTHONPATH=src coverage run -m unittest tests/test_identity.py
+coverage report -m
 ```
+
+The identity modules use a separate 95% coverage gate. See `../docs/identity_security.md` and
+the development-only test structure in `../ui/dev_identity_test.html`.
 
 ## Status and known gaps
 - Verified on 2026-11-27 in the development sandbox: unit and end-to-end tests, and a run on the real template (24 rows).
