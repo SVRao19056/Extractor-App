@@ -96,6 +96,8 @@ No PII or raw statement values are recorded here.
 | 89 | 2026-12-17 | Copilot | File changed | Updated the watcher to consider `.xls` candidates and route unsupported legacy files to errors/terminal routing instead of silently ignoring them; preserved the source suffix for private quarantine moves and added a focused watcher regression test. Implementation commit: `075f2f1`. | P-027 |
 | 90 | 2026-12-17 | User | Prompt received | Preserve original inbox filenames in terminal routing and append `.error` or `.processed` instead of using GUID-based names. Implementation commit: `4634e98`. | P-028 |
 | 91 | 2026-12-17 | Copilot | File changed | Terminal routing keeps the original full filename and appends `.error` or `.processed`, with run-ID collision fallback names and reason sidecars. Implementation commit: `4634e98`. | P-028 |
+| 92 | 2026-12-17 | User | Prompt received | Create a temporary bare-bones local identity registration UI and commit remaining working changes after tests. | P-029 |
+| 93 | 2026-12-17 | Copilot | File changed | Added a loopback-only in-memory identity development server and local application README instructions; validated it with Python compilation, HTTP smoke test and the identity test suite. | P-029 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

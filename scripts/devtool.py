@@ -133,7 +133,7 @@ def cmd_reset(a) -> int:
 
 def cmd_smoke(a) -> int:
     """Isolated end-to-end run in a temporary home folder: keys, settings, migration, extract, duplicate, audit."""
-    sys.path[:0] = [str(APP / "src"), str(APP / "tests")]   # run time; editors find it through pyrightconfig.json
+    sys.path[:0] = [str(APP / "src"), str(APP / "tests")]
     from helpers import ACCOUNT, HOLDER, TXNS, make_workbook  # synthetic fixture builder
 
     home = Path(tempfile.mkdtemp(prefix="extraction_app_smoke_"))

@@ -56,3 +56,16 @@ the development-only test structure in `../ui/dev_identity_test.html`.
 - **PostgreSQL adapter and migrations are untested** (no psycopg or server available). Treat as a reviewed template.
 - No `requirements.lock` yet (no network to generate hashes). Create it with a hash-pinning tool before any release.
 - Open decisions D-01 to D-06: `../documentation/06_flaw_and_security_register.md`.
+
+## Temporary identity development UI
+
+The loopback-only identity test server is separate from the BSE CLI:
+
+```powershell
+$env:PYTHONPATH="application/src"
+python -m bse.identity_devserver
+```
+
+Open `http://127.0.0.1:8765/`. It uses in-memory users and synthetic loopback geolocation, provides
+registration and read-only profile confirmation, and supports TOTP sign-in for development testing.
+It is not persistent, not an executable production UI, and must not be exposed outside loopback.
