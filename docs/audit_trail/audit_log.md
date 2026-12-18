@@ -102,7 +102,7 @@ No PII or raw statement values are recorded here.
 | 95 | 2026-12-18 | User | Prompt received | Enhance unit tests and confirm test results after each change. | P-031 |
 | 96 | 2026-12-18 | User | Prompt received | Add tests toward a 95% coverage threshold. | P-032 |
 | 97 | 2026-12-18 | User | Question | Asked whether a threshold of practically testable code had been reached. | P-033 |
-| 98 | 2026-12-18 | Copilot | Verification | Full suite passed 126 tests with 2 skipped; combined coverage measured 89%, below the configured 95% threshold. The result did not certify 95% testability for remaining environment/runtime-dependent paths. | P-030, P-031, P-032, P-033 |
+| 98 | 2026-12-18 | Copilot | Verification | Full suite passed 126 tests with 2 skipped; combined coverage measured 89%, below the configured 95% threshold. The result did not certify 95% testability for remaining environment/runtime-dependent paths. Implementation commit: `03cc85d`. | P-030, P-031, P-032, P-033 |
 | 99 | 2026-12-18 | User | Prompt received | Promote the completed working changes. | P-034 |
 
 ## Conventions
