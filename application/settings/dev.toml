@@ -12,6 +12,7 @@ inbox         = "~/bse/inbox"
 quarantine    = "~/bse/quarantine"
 archive       = "~/bse/processed"
 errors        = "~/bse/errors"
+duplicate     = "~/bse/Duplicate File"
 after_success = "keep"
 
 [watcher]

@@ -98,6 +98,12 @@ No PII or raw statement values are recorded here.
 | 91 | 2026-12-17 | Copilot | File changed | Terminal routing keeps the original full filename and appends `.error` or `.processed`, with run-ID collision fallback names and reason sidecars. Implementation commit: `4634e98`. | P-028 |
 | 92 | 2026-12-17 | User | Prompt received | Create a temporary bare-bones local identity registration UI and commit remaining working changes after tests. Implementation commit: `f86c34f`. | P-029 |
 | 93 | 2026-12-17 | Copilot | File changed | Added a loopback-only in-memory identity development server and local application README instructions; validated it with Python compilation, HTTP smoke test and the identity test suite. Implementation commit: `f86c34f`. | P-029 |
+| 94 | 2026-12-18 | User | Prompt received | Review the prior chat history and implement the requested duplicate-row handling and test enhancements. | P-030 |
+| 95 | 2026-12-18 | User | Prompt received | Enhance unit tests and confirm test results after each change. | P-031 |
+| 96 | 2026-12-18 | User | Prompt received | Add tests toward a 95% coverage threshold. | P-032 |
+| 97 | 2026-12-18 | User | Question | Asked whether a threshold of practically testable code had been reached. | P-033 |
+| 98 | 2026-12-18 | Copilot | Verification | Full suite passed 126 tests with 2 skipped; combined coverage measured 89%, below the configured 95% threshold. The result did not certify 95% testability for remaining environment/runtime-dependent paths. | P-030, P-031, P-032, P-033 |
+| 99 | 2026-12-18 | User | Prompt received | Promote the completed working changes. | P-034 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

@@ -16,6 +16,7 @@ inbox         = "/tmp/bse/inbox"
 quarantine    = "/tmp/bse/quarantine"
 archive       = "/tmp/bse/processed"
 errors        = "/tmp/bse/errors"
+duplicate     = "/tmp/bse/Duplicate File"
 after_success = "delete"
 
 [watcher]

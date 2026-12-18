@@ -36,13 +36,16 @@ class RunResult:
     rows_read: int = 0
     rows_loaded: int = 0
     pii_findings: int = 0
+    duplicate_rows: int = 0
+    duplicate_row_numbers: list[int] = field(default_factory=list)
     warnings: dict = field(default_factory=dict)
     exit_code: int = 0
 
     def summary(self) -> str:
         w = " ".join(f"{k}={v}" for k, v in sorted(self.warnings.items())) or "none"
         return (f"run_id={self.run_id} status={self.status} code={self.code or '-'} rows_read={self.rows_read} "
-                f"rows_loaded={self.rows_loaded} pii_findings={self.pii_findings} warnings: {w}")
+                f"rows_loaded={self.rows_loaded} duplicate_rows={self.duplicate_rows} "
+                f"pii_findings={self.pii_findings} warnings: {w}")
 
 
 def _ident(value) -> str:
@@ -135,6 +138,8 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                                 input_file_sha256=sha, input_file_name=file_name)
             audit.event(event, run_id, {**base, "status": status, "code": code or None, "file_sha256": sha,
                                         "rows_read": result.rows_read, "rows_loaded": result.rows_loaded,
+                                        "duplicate_rows": result.duplicate_rows,
+                                        "duplicate_row_numbers": result.duplicate_row_numbers,
                                         "warnings": sum(warnings.values()), "pii_findings": result.pii_findings})
             logs.log("INFO", "run_finished", run_id=run_id, status=status, code=code or None,
                      rows_read=result.rows_read, rows_loaded=result.rows_loaded, pii_findings=result.pii_findings)
@@ -211,16 +216,37 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             if dry_run:
                 finish("DRY_RUN", event="RUN_DRY")
                 return result
-            row_fingerprints = [txn["row_fingerprint"] for txn in txns]
-            if repo.statement_data_exists(account_hash, period_from.isoformat(), period_to.isoformat(),
-                                          ctx.currency.code, row_fingerprints):
+
+            def iso_date(value):
+                return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+            repo.begin()
+            existing = Counter(
+                (iso_date(movement), iso_date(value), description, amount)
+                for movement, value, description, amount in repo.transaction_keys(
+                    account_hash, period_from.isoformat(), period_to.isoformat(), ctx.currency.code)
+            )
+            kept_txns, kept_findings = [], []
+            for txn, finding in zip(txns, findings):
+                key = (txn["movement_date"], txn["value_date"], txn["description"], txn["amount_minor"])
+                if existing[key]:
+                    existing[key] -= 1
+                    result.duplicate_rows += 1
+                    result.duplicate_row_numbers.append(txn["row_no"])
+                else:
+                    kept_txns.append(txn)
+                    kept_findings.append(finding)
+            if result.duplicate_rows:
+                warnings["W-DUPLICATE-ROWS"] += result.duplicate_rows
+            if not kept_txns:
+                repo.rollback()
                 finish("DUPLICATE", event="RUN_DUPLICATE")
                 if not defer_file_routing:
                     _after_success(path, settings, run_id)
                 return result
+            txns, findings = kept_txns, kept_findings
 
             statement_id = str(uuid.uuid4())
-            repo.begin()
             try:
                 repo.upsert_heading_map(ctx.profile.profile_id, ctx.profile.columns)
                 repo.insert_statement({

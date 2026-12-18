@@ -94,6 +94,7 @@ inbox = "{self.inbox.as_posix()}"
 quarantine = "{self.quarantine.as_posix()}"
 archive = "{(self.tmp / 'processed').as_posix()}"
 errors = "{self.errors.as_posix()}"
+duplicate = "{(self.tmp / 'Duplicate File').as_posix()}"
 after_success = "keep"
 [pii]
 allow_flag_only = true

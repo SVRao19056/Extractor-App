@@ -10,30 +10,42 @@ from .pipeline import RunResult, _move_private, _quarantine, run_extract
 from .settings import Settings
 
 
-def _paths(settings: Settings) -> tuple[Path, Path, Path]:
+def _paths(settings: Settings) -> tuple[Path, Path, Path, Path]:
     inbox = Path(settings.files["inbox"]).expanduser().resolve()
     processed = Path(settings.files.get("archive") or inbox.parent / "processed").expanduser().resolve()
     errors = Path(settings.files.get("errors") or settings.files["quarantine"]).expanduser().resolve()
     quarantine = Path(settings.files["quarantine"]).expanduser().resolve()
-    destinations = (processed, errors, quarantine)
+    duplicate = Path(settings.files.get("duplicate") or inbox.parent / "Duplicate File").expanduser().resolve()
+    destinations = (processed, errors, quarantine, duplicate)
     if any(path.is_relative_to(inbox) for path in destinations):
         raise BseError("E-CFG-NOT-ALLOWED", "routing folders must be separate from the inbox")
     for index, left in enumerate(destinations):
         for right in destinations[index + 1:]:
             if left.is_relative_to(right) or right.is_relative_to(left):
                 raise BseError("E-CFG-NOT-ALLOWED", "processed, errors and quarantine folders must be separate")
-    return inbox, processed, errors
+    return inbox, processed, errors, duplicate
 
 
-def _route(path: Path, result: RunResult, processed: Path, errors: Path) -> None:
+def _route(path: Path, result: RunResult, processed: Path, errors: Path, duplicate: Path) -> None:
     if not path.exists():
         return
     try:
-        if result.status in ("COMPLETED", "DUPLICATE"):
+        if result.status == "DUPLICATE":
+            terminal_name = f"{path.name}.duplicate"
+            if (duplicate / terminal_name).exists():
+                terminal_name = f"{terminal_name}.{result.run_id}"
+            _move_private(path, duplicate, terminal_name)
+        elif result.status == "COMPLETED":
             terminal_name = f"{path.name}.processed"
             if (processed / terminal_name).exists():
                 terminal_name = f"{terminal_name}.{result.run_id}"
             _move_private(path, processed, terminal_name)
+            if result.duplicate_rows:
+                report = processed / f"{terminal_name}.duplicate-rows"
+                report.write_text(
+                    "Duplicate row numbers: " + ", ".join(str(n) for n in result.duplicate_row_numbers) + "\n",
+                    encoding="utf-8")
+                report.chmod(0o600)
         elif result.status in ("REJECTED", "FAILED"):
             _quarantine(path, errors, result.run_id, result.code or "E-INTERNAL")
         else:
@@ -46,7 +58,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     poll = settings.watcher["poll_seconds"] if poll_seconds is None else poll_seconds
     if not isinstance(poll, int) or isinstance(poll, bool) or not 1 <= poll <= 3600:
         raise BseError("E-CFG-NOT-ALLOWED", "watcher poll interval must be from 1 to 3600 seconds")
-    inbox, processed, errors = _paths(settings)
+    inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError:
@@ -80,7 +92,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
             signatures.pop(path, None)
             result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ)
             print(result.summary())
-            _route(path, result, processed, errors)
+            _route(path, result, processed, errors, duplicate)
 
         signatures = {path: value for path, value in signatures.items() if path in present}
         time.sleep(poll)

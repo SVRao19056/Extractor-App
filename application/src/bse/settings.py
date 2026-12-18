@@ -20,7 +20,7 @@ LIMIT_KEYS = ("max_file_bytes", "max_uncompressed_bytes", "max_zip_entries", "ma
 SECTION_KEYS: dict[str, frozenset[str]] = {
     "environment": frozenset({"name"}),
     "database": frozenset({"driver", "path", "host", "port", "dbname", "user", "sslmode", "sslrootcert"}),
-    "files": frozenset({"inbox", "quarantine", "archive", "errors", "after_success"}),
+    "files": frozenset({"inbox", "quarantine", "archive", "errors", "duplicate", "after_success"}),
     "watcher": frozenset({"poll_seconds"}),
     "pii": frozenset({"action", "allow_flag_only", "seed_min_part_len"}),
     "logging": frozenset({"level"}),
@@ -152,6 +152,7 @@ def _validate(cfg: dict, env: str) -> None:
     if files["after_success"] == "archive" and not files.get("archive"):
         raise BseError("E-CFG-MISSING", "files.archive")
     files.setdefault("errors", files["quarantine"])
+    files.setdefault("duplicate", str(Path(files["quarantine"]).expanduser().parent / "Duplicate File"))
     poll_seconds = cfg.get("watcher", {}).get("poll_seconds")
     if not isinstance(poll_seconds, int) or isinstance(poll_seconds, bool) or not 1 <= poll_seconds <= 3600:
         raise bad("watcher.poll_seconds must be an integer from 1 to 3600")

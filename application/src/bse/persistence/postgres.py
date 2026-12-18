@@ -74,6 +74,10 @@ class PostgresRepository(Repository):
         return super().statement_data_exists(account_hash, date.fromisoformat(period_from),
                                              date.fromisoformat(period_to), currency, row_fingerprints)
 
+    def transaction_keys(self, account_hash, period_from, period_to, currency):
+        return super().transaction_keys(account_hash, date.fromisoformat(period_from),
+                                        date.fromisoformat(period_to), currency)
+
     def _script(self, sql):
         try:
             self._conn.execute(sql)

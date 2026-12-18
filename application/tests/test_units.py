@@ -354,6 +354,34 @@ class CliTests(unittest.TestCase):
                 runpy.run_module("bse.__main__", run_name="__main__")
             self.assertEqual(cm.exception.code, 3)
 
+    def test_watch_migration_and_dispatch_commands(self):
+        import bse.cli as cli
+        args = SimpleNamespace(env="dev", user_settings=None, poll_seconds=7)
+        settings = SimpleNamespace(database={"driver": "sqlite", "path": "test.sqlite3"},
+                                   user_rules_file="rules.toml")
+        repo = Mock()
+        ctx = object()
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "load_keys"), \
+             patch.object(cli, "build_context", return_value=ctx), patch.object(cli, "user_rules", return_value=[]), \
+             patch.object(cli, "open_repository", return_value=repo), patch.object(cli, "watch_inbox"):
+            self.assertEqual(cli.cmd_watch(args), 0)
+
+        migrate_args = SimpleNamespace(env="dev", user_settings=None)
+        repo.migrate.return_value=[]
+        with patch.object(cli, "_load", return_value=settings), patch.object(cli, "open_repository", return_value=repo), \
+             patch("sys.stdout", io.StringIO()):
+            self.assertEqual(cli.cmd_db_migrate(migrate_args), 0)
+
+        with patch.object(cli, "cmd_watch", return_value=0) as command:
+            self.assertEqual(cli.main(["watch", "--poll-seconds", "7"]), 0)
+            command.assert_called_once()
+        with patch.object(cli, "cmd_db_migrate", return_value=0) as command:
+            self.assertEqual(cli.main(["db", "migrate"]), 0)
+            command.assert_called_once()
+        with patch.object(cli, "cmd_audit_verify", return_value=0) as command:
+            self.assertEqual(cli.main(["audit", "verify"]), 0)
+            command.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

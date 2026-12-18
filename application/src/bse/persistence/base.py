@@ -124,6 +124,16 @@ class Repository(ABC):
         expected = sorted(row_fingerprints)
         return any(sorted(fingerprints) == expected for fingerprints in existing.values())
 
+    def transaction_keys(self, account_hash: str, period_from: str, period_to: str,
+                         currency: str) -> list[tuple]:
+        """Return transaction fields used for row-level duplicate matching."""
+        return self._execute(
+            f"SELECT t.movement_date, t.value_date, t.description, t.amount_minor "
+            f"FROM statement s JOIN statement_transaction t ON t.statement_id=s.statement_id "
+            f"WHERE s.account_hash={self.ph} AND s.period_from={self.ph} AND s.period_to={self.ph} "
+            f"AND s.currency_code={self.ph}",
+            (account_hash, period_from, period_to, currency))
+
     def upsert_heading_map(self, profile_id: str, columns: dict) -> None:
         for ordinal, (canon, heading) in enumerate(columns.items(), start=1):
             self._execute(self._ignore_insert("source_heading_map", ("profile_id", "canonical_field",

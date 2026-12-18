@@ -17,6 +17,7 @@ inbox         = "/var/bse/inbox"
 quarantine    = "/var/bse/quarantine"
 archive       = "/var/bse/processed"
 errors        = "/var/bse/errors"
+duplicate     = "/var/bse/Duplicate File"
 after_success = "delete"
 
 [watcher]

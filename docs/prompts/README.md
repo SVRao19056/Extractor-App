@@ -35,3 +35,8 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-027 | 27_watcher_legacy_xls_routing.md | Route legacy XLS inbox entries as format failures instead of silently ignoring them |
 | P-028 | 28_terminal_routing_original_filenames.md | Preserve original filenames in processed/error routing with `.processed` and `.error` suffixes |
 | P-029 | 29_temporary_identity_development_ui.md | Add and document a loopback-only bare-bones identity registration UI |
+| P-030 | 30_review_history_and_implement.md | Review chat history and implement requested changes |
+| P-031 | 31_enhance_unit_tests.md | Enhance unit tests and validate after changes |
+| P-032 | 32_reach_95_percent_coverage.md | Add tests toward 95% coverage |
+| P-033 | 33_testability_threshold.md | Determine whether a testable-code threshold was reached |
+| P-034 | 34_promote_changes.md | Promote the completed working changes |

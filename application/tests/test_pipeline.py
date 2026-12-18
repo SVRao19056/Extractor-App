@@ -182,7 +182,7 @@ class LoadTests(Base):
         self.assertEqual(e.sql("SELECT import_file_name FROM v_import_run WHERE run_id = ?", (r2.run_id,))[0][0],
                          "renamed.xlsx")
 
-    def test_changed_rows_are_imported_as_a_statement_revision(self):
+    def test_changed_rows_are_imported_without_readding_duplicate_rows(self):
         e = self.make_env()
         e.workbook()
         self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
@@ -191,8 +191,64 @@ class LoadTests(Base):
         e.workbook("revision.xlsx", txns=revised)
         result = e.run("revision.xlsx")
         self.assertEqual(result.status, "COMPLETED")
+        self.assertEqual(result.duplicate_rows, len(TXNS) - 1)
+        self.assertEqual(result.rows_loaded, 1)
         self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 2)
-        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], 2 * len(TXNS))
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS) + 1)
+
+    def test_partial_duplicate_rows_are_skipped_and_new_rows_imported(self):
+        e = self.make_env()
+        e.workbook()
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+        incoming = [TXNS[0], ("2026-11-25", "NEW PARTIAL TRANSACTION", -777)]
+        e.workbook("partial.xlsx", txns=incoming)
+        result = e.run("partial.xlsx")
+        self.assertEqual(result.status, "COMPLETED")
+        self.assertEqual(result.duplicate_rows, 1)
+        self.assertEqual(result.rows_loaded, 1)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS) + 1)
+
+    def test_duplicate_occurrences_use_database_counts(self):
+        e = self.make_env()
+        e.workbook()
+        self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
+
+        duplicate = TXNS[0]
+        e.workbook("occurrences.xlsx", txns=[duplicate, duplicate])
+        result = e.run("occurrences.xlsx")
+
+        self.assertEqual(result.status, "COMPLETED")
+        self.assertEqual(result.duplicate_rows, 1)
+        self.assertEqual(result.rows_loaded, 1)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS) + 1)
+
+    def test_failed_import_rolls_back_and_retry_succeeds(self):
+        e = self.make_env()
+        e.workbook()
+        fail_once = {"pending": True}
+
+        def failing_repository(cfg, environ):
+            repo = open_repository(cfg, environ)
+            if fail_once["pending"]:
+                fail_once["pending"] = False
+
+                def fail_transaction(_):
+                    raise RuntimeError("synthetic write failure")
+
+                repo.insert_transaction = fail_transaction
+            return repo
+
+        with mock.patch("bse.pipeline.open_repository", side_effect=failing_repository):
+            failed = e.run("statement.xlsx")
+
+        self.assertEqual(failed.status, "FAILED")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 0)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], 0)
+
+        retried = e.run("statement.xlsx")
+        self.assertEqual(retried.status, "COMPLETED")
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement")[0][0], 1)
+        self.assertEqual(e.sql("SELECT COUNT(*) FROM statement_transaction")[0][0], len(TXNS))
 
     def test_dry_run_writes_no_data(self):  # FR-19
         e = self.make_env()
