@@ -104,6 +104,7 @@ No PII or raw statement values are recorded here.
 | 97 | 2026-12-18 | User | Question | Asked whether a threshold of practically testable code had been reached. | P-033 |
 | 98 | 2026-12-18 | Copilot | Verification | Full suite passed 126 tests with 2 skipped; combined coverage measured 89%, below the configured 95% threshold. The result did not certify 95% testability for remaining environment/runtime-dependent paths. Implementation commit: `03cc85d`. | P-030, P-031, P-032, P-033 |
 | 99 | 2026-12-18 | User | Prompt received | Promote the completed working changes. | P-034 |
+| 100 | 2026-12-19 | Copilot | Audit reference | PT-NIF test coverage implementation commit for audit entries 83-84: `12c9093`. | P-024 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
