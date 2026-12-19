@@ -2,6 +2,9 @@ import os
 import sys
 import unittest
 import types
+import sqlite3
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 from datetime import date
 
@@ -9,6 +12,34 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from bse.errors import BseError
 from bse.persistence.postgres import PostgresRepository
+
+
+class PersonalBudgetSchemaTests(unittest.TestCase):
+    def test_budget_migration_creates_categories_and_crud_tables(self):
+        project = Path(__file__).resolve().parents[2]
+        connection = sqlite3.connect(":memory:")
+        connection.execute("PRAGMA foreign_keys = ON")
+        for migration in sorted((project / "database" / "migrations" / "sqlite").glob("*.sql")):
+            connection.executescript(migration.read_text(encoding="utf-8"))
+
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertIn("budget_category", tables)
+        self.assertIn("budget_item", tables)
+        self.assertIn("budget_income", tables)
+        self.assertEqual(24, connection.execute("SELECT count(*) FROM budget_category").fetchone()[0])
+
+        connection.execute(
+            "INSERT INTO budget_item "
+            "(description,major_category,minor_category,payment_frequency,amount_per_frequency_minor,currency_code) "
+            "VALUES (?,?,?,?,?,?)",
+            ("Groceries", "Grocery", "Grocery", "Monthly", 20000, "EUR"))
+        connection.execute(
+            "INSERT INTO budget_income (description,amount_minor,currency_code) VALUES (?,?,?)",
+            ("Main income", 181000, "EUR"))
+        self.assertEqual(1, connection.execute("SELECT count(*) FROM budget_item").fetchone()[0])
+        self.assertEqual(1, connection.execute("SELECT count(*) FROM budget_income").fetchone()[0])
+        connection.close()
 
 
 class RecordingRepository(PostgresRepository):

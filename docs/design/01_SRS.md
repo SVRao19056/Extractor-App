@@ -3,8 +3,8 @@
 | Item | Value |
 |------|-------|
 | Document | SRS for the Bank Statement Extract Agent (`bse`) |
-| Version | 0.2.0-design, 2026-11-27 |
-| Sources | Prompts P-001 (with amendments A-1, A-2), P-002, P-003, P-004 |
+| Version | 0.3.0-design, 2026-12-19 |
+| Sources | Prompts P-001 (with amendments A-1, A-2), P-002, P-003, P-004, P-035 |
 
 ## 1. Purpose and scope
 
@@ -19,9 +19,11 @@ Define **what** the system must do before design. The system performs the **Extr
 - Interpret numbers, dates and currency according to the **source region and currency chosen by the user**.
 - Load into a local database for development, with settings that move the same code to Dev, Testing, Staging and Production.
 - Keep a tamper-evident runtime audit trail.
+- Prepare a period transaction report and monthly budget view in a Google Sheets/Google Drive workbook modelled on the supplied budget workbook.
 
 ### 1.3 Out of scope
-Transform and Load stages, currency conversion, categorisation, de-duplication across overlapping statements, user interface, scheduling, PDF or CSV or legacy `.xls` input (see RISK-09), and any use of an AI model on statement data.
+Currency conversion, user-interface implementation outside reporting output, scheduling implementation, PDF or CSV or legacy `.xls` input (see RISK-09), and any use of an AI model on statement data.
+The SRS's earlier Extract-only boundary is amended for P-035: categorisation and reporting output are now in scope, subject to the reporting requirements below.
 
 ## 2. Users, actors and assumptions
 
@@ -81,6 +83,22 @@ Priority uses MoSCoW (M must, S should, C could). Verification: T test, I inspec
 | FR-20 | The system shall not call any AI model while processing statement data. An optional diagnostic extension may exist but is disabled by default and receives no row data. | M | C-04 | I |
 | FR-21 | The system shall provide a foreground inbox watcher that accepts `.xlsx` files only after two consecutive unchanged size/modified-time scans, processes files sequentially, and supports graceful stop with Ctrl+C. | M | P-020 | T |
 | FR-22 | The system shall expose each import's PII-scrubbed file name, outcome (SUCCESS, NO_ACTION, FAILURE), and rows added in persistent run history. | M | P-020 | T |
+| FR-23 | The system shall prepare one Google Sheets/Google Drive monthly/period report for a selected statement period, using the supplied workbook as the visual and information baseline. | M | P-035 | T |
+| FR-24 | The report shall provide an import-control area containing the source spreadsheet/workbook URL or identifier, period tab name, month spent label and budget remaining label. | M | P-035 | T |
+| FR-25 | For each reporting period, the report shall show source transaction date/value date, description, vendor, category, source amount, converted positive amount where applicable, running balance, selected category breakdown, and comments. | M | P-035 | T |
+| FR-26 | The report shall provide period income/deposit totals and expense totals by configured major category (including, when configured, Utility, Mortgage, Health, Transport, Grocery, Shared Expense, Restaurant, Lucy Expense and Satin Expense) without disclosing PII in export/audit output. | M | P-035 | T |
+| FR-27 | The report shall show, for each budget category, monthly budget, period spent, period budget remaining, yearly budget when applicable, and prorated/daily budget when applicable. | M | P-035 | T |
+| FR-28 | The report shall preserve period-specific and shared budget controls and shall calculate shared/household contributions separately from person-specific expenses and deposits. | M | P-035 | T |
+| FR-29 | The report shall distinguish normal transactions, deposit/credit entries, adjustments, ignored entries and unmatched/uncategorised transactions. | M | P-035 | T |
+| FR-30 | The report shall support a controlled mapping table for transaction-description patterns, vendor names, fallback vendor/category values and an ignore list; unmatched items shall remain visible and shall not be silently categorised. | M | P-035 | T |
+| FR-31 | The report shall calculate adjustments and each party's share or amount due from explicit adjustment rows and shall surface an auditable adjustment-description/amount/due-to breakdown. | M | P-035 | T |
+| FR-32 | The report shall reconcile period beginning balance, credits/deposits, expenses and running balance, and shall flag differences or missing source values rather than silently substituting values. | M | P-035 | T |
+| FR-33 | The report shall support one period/tab per reporting period and a rolling summary tab that totals current-month and past-period expenditure and budget figures. | M | P-035 | T |
+| FR-34 | The report shall be exportable to Google Sheets/Google Drive in spreadsheet format and shall retain formulas or equivalent calculated values, labels and tab structure sufficiently to be reviewable in Sheets. | M | P-035 | D |
+| FR-35 | The report shall use source-currency values and configured regional locale rules; no currency conversion shall occur unless a separate, identified requirement is approved. | M | P-035 | T |
+| FR-36 | The system shall maintain budget items and budget income entries associated with persisted major/minor categories. | M | P-036 | T |
+| FR-37 | Budget items shall support description, major category, minor category, payment frequency, amount per frequency, currency and active state; operators shall be able to add, change and delete entries. | M | P-036 | T |
+| FR-38 | Monthly budget, monthly income/expenditure and rolling year-to-date income/expenditure reports shall reference active persisted budget items and income entries and shall apply payment-frequency normalization. | M | P-036 | T |
 
 ### 3.2 What changes with source region and currency (FR-02, FR-09, FR-10, FR-11)
 

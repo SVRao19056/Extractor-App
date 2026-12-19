@@ -40,3 +40,5 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-032 | 32_reach_95_percent_coverage.md | Add tests toward 95% coverage |
 | P-033 | 33_testability_threshold.md | Determine whether a testable-code threshold was reached |
 | P-034 | 34_promote_changes.md | Promote the completed working changes |
+| P-035 | 35_monthly_transaction_budget_report.md | Change requirements for a Google Sheets/Google Drive monthly transaction budget report based on the attached workbook sample |
+| P-036 | 36_budget_maintenance.md | Maintain budget items and income using persisted categories; support add/change/delete |

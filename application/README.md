@@ -8,6 +8,16 @@ No AI model is used at run time. Standard library plus `openpyxl` and `defusedxm
 
 SQL migrations live in `../database/migrations/`. Developer shortcuts are in `../scripts/` (see the repository README).
 
+The application now also maintains personal budget items and budget income against persisted major/minor categories. Budget entries support add/change/delete operations and can be used as the reference for monthly and rolling income/expenditure summaries.
+
+Generated `.xlsx` reports can be placed under the configured reports location:
+
+```bash
+python3 -m bse report place generated-report.xlsx
+```
+
+The default development location is `~/bse/reports/bse`. Naming is automatic: `MMM.xlsx` for the first report in a month, `MMM-DD.xlsx` for a later day/run sequence, and `MMM-DD_##.xlsx` for subsequent runs on the same day. Configure `[reports] directory` and `folder` in `settings/*.toml`.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .
@@ -46,6 +56,26 @@ and FAILURE to `files.errors`. See `../deployment_checklist.md` before deploying
 PYTHONPATH=src python3 -m unittest discover -s tests -v     # 77 tests; synthetic data, 2 platform-specific skips
 PYTHONPATH=src coverage run -m unittest tests/test_identity.py
 coverage report -m
+```
+
+## Budget maintenance
+
+List persisted categories:
+
+```bash
+python3 -m bse budget categories list
+```
+
+Maintain budget items and income:
+
+```bash
+python3 -m bse budget item list
+python3 -m bse budget item add --description Groceries --major Grocery --minor Grocery --frequency Monthly --amount 200
+python3 -m bse budget item change 1 --amount 225
+python3 -m bse budget item delete 1
+
+python3 -m bse budget income list
+python3 -m bse budget income add --description "Main income" --amount 1810
 ```
 
 The identity modules use a separate 95% coverage gate. See `../docs/identity_security.md` and

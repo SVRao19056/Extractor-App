@@ -25,5 +25,9 @@ token_hex_len = 12
 [logging]
 level = "INFO"
 
+[reports]
+directory = "~/bse/reports"
+folder = "bse"
+
 [watcher]
 poll_seconds = 5

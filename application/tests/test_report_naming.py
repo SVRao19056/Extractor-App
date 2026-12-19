@@ -1,0 +1,32 @@
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+import sys
+import os
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from bse.report_naming import next_report_path
+
+
+class ReportNamingTests(unittest.TestCase):
+    def test_first_and_subsequent_month_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            first = next_report_path(directory, date(2026, 12, 19))
+            self.assertEqual("Dec.xlsx", first.name)
+            first.touch()
+            second = next_report_path(directory, date(2026, 12, 19))
+            self.assertEqual("Dec-19.xlsx", second.name)
+            second.touch()
+            third = next_report_path(directory, date(2026, 12, 19))
+            self.assertEqual("Dec-19_02.xlsx", third.name)
+
+    def test_different_day_in_existing_month(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "Dec.xlsx").touch()
+            self.assertEqual("Dec-20.xlsx",
+                             next_report_path(directory, date(2026, 12, 20)).name)

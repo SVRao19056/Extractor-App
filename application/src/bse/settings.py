@@ -21,6 +21,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "environment": frozenset({"name"}),
     "database": frozenset({"driver", "path", "host", "port", "dbname", "user", "sslmode", "sslrootcert"}),
     "files": frozenset({"inbox", "quarantine", "archive", "errors", "duplicate", "after_success"}),
+    "reports": frozenset({"directory", "folder"}),
     "watcher": frozenset({"poll_seconds"}),
     "pii": frozenset({"action", "allow_flag_only", "seed_min_part_len"}),
     "logging": frozenset({"level"}),
@@ -42,6 +43,7 @@ class Settings:
     env: str
     database: dict
     files: dict
+    reports: dict
     watcher: dict
     logging: dict
     limits: dict
@@ -57,7 +59,7 @@ class Settings:
     def public_dict(self) -> dict:
         """Effective non-secret settings (no keys, no passwords: those never enter settings)."""
         return {
-            "env": self.env, "database": self.database, "files": self.files, "watcher": self.watcher,
+            "env": self.env, "database": self.database, "files": self.files, "reports": self.reports, "watcher": self.watcher,
             "logging": self.logging,
             "limits": self.limits, "validation": self.validation,
             "pii": {k: v for k, v in self.pii.items()},
@@ -153,6 +155,11 @@ def _validate(cfg: dict, env: str) -> None:
         raise BseError("E-CFG-MISSING", "files.archive")
     files.setdefault("errors", files["quarantine"])
     files.setdefault("duplicate", str(Path(files["quarantine"]).expanduser().parent / "Duplicate File"))
+    reports = cfg.get("reports", {})
+    if not reports.get("directory") or not reports.get("folder"):
+        raise BseError("E-CFG-MISSING", "reports.directory and reports.folder")
+    if Path(reports["folder"]).name != reports["folder"] or reports["folder"] in ("", ".", ".."):
+        raise bad("reports.folder must be one folder name")
     poll_seconds = cfg.get("watcher", {}).get("poll_seconds")
     if not isinstance(poll_seconds, int) or isinstance(poll_seconds, bool) or not 1 <= poll_seconds <= 3600:
         raise bad("watcher.poll_seconds must be an integer from 1 to 3600")
@@ -209,7 +216,7 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
             raise BseError("E-CFG-NOT-ALLOWED", f"limits.{key} may only be lowered")
         cfg["limits"][key] = value
 
-    for section in ("database", "files"):
+    for section in ("database", "files", "reports"):
         for k, v in list(cfg.get(section, {}).items()):
             cfg[section][k] = _expand(v)
     _validate(cfg, env)
@@ -223,7 +230,7 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
         warnings.append("W-PII-FLAG-ONLY")
     rules = user.get("pii", {}).get("rules_file")
     return Settings(
-        env=env, database=cfg["database"], files=cfg["files"], watcher=cfg["watcher"], logging=cfg["logging"],
+        env=env, database=cfg["database"], files=cfg["files"], reports=cfg["reports"], watcher=cfg["watcher"], logging=cfg["logging"],
         limits=cfg["limits"], validation=cfg["validation"], pii=cfg["pii"], hashing=cfg["hashing"],
         source=source, user_rules_file=Path(os.path.expanduser(rules)) if rules else None,
         config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings),

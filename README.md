@@ -6,6 +6,8 @@ Extraction App is a secure first step in a planned budgeting solution: it takes 
 
 The app is designed to reduce manual handling, keep customer and personal information protected, and provide an auditable record of each processing run. Personal identifiers are converted with a controlled one-way process, personal data in transaction descriptions is identified, and data is loaded only after validation checks pass. Region and currency settings are configurable. No AI model is used to process customer data.
 
+Current budgeting/reporting additions include persisted major/minor categories, editable budget items and income, monthly income/expenditure and rolling statement summaries, and Excel report placement with configurable report directories. Reports are named `MMM.xlsx`, `MMM-DD.xlsx`, or `MMM-DD_##.xlsx` so repeated runs do not overwrite earlier output.
+
 ## Leadership resources
 
 - [Presentation - Management overview](docs/presentation/Bank_Statement_Extract_Agent_Overview.pptx) - business overview, scope, benefits, security considerations and next steps.
@@ -15,7 +17,7 @@ The app is designed to reduce manual handling, keep customer and personal inform
 
 | Folder | Contents | Status |
 |--------|----------|--------|
-| `application/` | Python package `bse`, settings, layout profiles, region packs, 77 tests (2 platform-specific skips) | Working (v0.1.0) |
+| `application/` | Python package `bse`, settings, layout profiles, region packs, budget/report features and tests | Working (v0.1.0) |
 | `database/` | SQL migrations (SQLite and PostgreSQL), PostgreSQL roles template | SQLite tested; PostgreSQL **untested** |
 | `ui/` | Plan and security rules for a future local UI | **No UI built yet** |
 | `docs/` | Design and security review set, deployment checklist, prompts, audit trail and presentation | Maintained |
@@ -28,13 +30,14 @@ The app is designed to reduce manual handling, keep customer and personal inform
 Needs Python 3.11 or newer. The scripts work on macOS, Linux and Windows (`python scripts/devtool.py ...`).
 
 ```bash
-python3 scripts/devtool.py test      # 77 unit and end-to-end tests (synthetic data only; 2 platform-specific skips)
+python3 scripts/devtool.py test      # unit and end-to-end tests (synthetic data only; platform-specific skips)
 python3 scripts/devtool.py smoke     # isolated end-to-end run with a synthetic statement in a throw-away home folder
 python3 scripts/devtool.py check     # compile check, tests, and bandit / pip-audit when installed
 python3 scripts/devtool.py setup     # optional: create .venv and install the package (needs network)
 python3 scripts/devtool.py init      # dev keys, user settings from the example, database migration
 python3 scripts/devtool.py bse extract statement.xlsx --dry-run     # run the CLI with your dev keys loaded
 python3 scripts/devtool.py bse watch                               # foreground inbox watcher (Ctrl+C to stop)
+python3 scripts/devtool.py bse report place report.xlsx           # place a report under the configured BSE reports folder
 python3 scripts/devtool.py reset --yes                                # delete the dev database
 ```
 Shell shortcuts: `scripts/test.sh`, `scripts/smoke.sh`, `scripts/dev.sh <command>`.

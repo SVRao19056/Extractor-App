@@ -7,8 +7,11 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sys
 import uuid
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import __version__, logs
@@ -18,6 +21,7 @@ from .errors import BseError
 from .persistence import open_repository
 from .pipeline import run_extract
 from .privacy.rules import builtin_rules, region_rules, user_rules
+from .report_naming import next_report_path
 from .settings import load_keys, load_settings
 from .watcher import watch_inbox
 
@@ -167,6 +171,155 @@ def cmd_db_migrate(args) -> int:
     return 0
 
 
+def cmd_report_place(args) -> int:
+    try:
+        settings = _load(args)
+        source = Path(args.file).expanduser().resolve()
+        if not source.is_file():
+            raise BseError("E-FILE-FORMAT", "report source file not found")
+        directory = Path(settings.reports["directory"]) / settings.reports["folder"]
+        target = next_report_path(directory, date.today())
+        shutil.copy2(source, target)
+        print(f"report placed: {target}")
+        return 0
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+    except OSError:
+        print("status=FAILED code=E-FILE-FORMAT detail=cannot place report", file=sys.stderr)
+        return 3
+
+
+def _budget_context(args):
+    settings = _load(args)
+    ctx = build_context(settings)
+    repo = open_repository(settings.database)
+    repo.connect()
+    repo.check_schema()
+    return settings, ctx, repo
+
+
+def _minor_amount(raw: str, exponent: int) -> int:
+    try:
+        amount = Decimal(raw)
+    except InvalidOperation:
+        raise BseError("E-BUDGET-AMOUNT", "amount must be numeric") from None
+    if amount < 0:
+        raise BseError("E-BUDGET-AMOUNT", "amount must not be negative")
+    minor = amount * (Decimal(10) ** exponent)
+    if minor != minor.to_integral_value():
+        raise BseError("E-BUDGET-AMOUNT", "amount exceeds currency precision")
+    return int(minor)
+
+
+def _budget_category(repo, major: str, minor: str) -> None:
+    found = repo._execute(
+        f"SELECT 1 FROM budget_category WHERE major_category={repo.ph} AND minor_category={repo.ph}",
+        (major, minor))
+    if not found:
+        raise BseError("E-BUDGET-CATEGORY", "major/minor category not found")
+
+
+def cmd_budget(args) -> int:
+    try:
+        _, ctx, repo = _budget_context(args)
+        try:
+            action = args.budget_action
+            kind = args.budget_kind
+            ph = repo.ph
+            if kind == "categories" and action == "list":
+                rows = repo._execute(
+                    "SELECT major_category, minor_category, parent_major_category, payment_frequency "
+                    "FROM budget_category ORDER BY category_id")
+                for row in rows:
+                    print("\t".join("" if value is None else str(value) for value in row))
+                return 0
+            if kind == "item":
+                if action == "list":
+                    rows = repo._execute(
+                        "SELECT budget_item_id, description, major_category, minor_category, "
+                        "payment_frequency, amount_per_frequency_minor, currency_code, active "
+                        "FROM budget_item ORDER BY budget_item_id")
+                    for row in rows:
+                        print("\t".join(str(value) for value in row))
+                    return 0
+                if action == "add":
+                    _budget_category(repo, args.major, args.minor)
+                    amount = _minor_amount(args.amount, ctx.currency.exponent)
+                    repo._execute(
+                        f"INSERT INTO budget_item (description,major_category,minor_category,payment_frequency,"
+                        f"amount_per_frequency_minor,currency_code) VALUES ({ph},{ph},{ph},{ph},{ph},{ph})",
+                        (args.description, args.major, args.minor, args.frequency, amount, ctx.currency.code))
+                    print("budget item added")
+                    return 0
+                if action == "delete":
+                    repo._execute(f"DELETE FROM budget_item WHERE budget_item_id={ph}", (args.id,))
+                    print("budget item deleted")
+                    return 0
+                if action == "change":
+                    row = repo._execute(
+                        f"SELECT description,major_category,minor_category,payment_frequency,"
+                        f"amount_per_frequency_minor,currency_code FROM budget_item WHERE budget_item_id={ph}",
+                        (args.id,))
+                    if not row:
+                        raise BseError("E-BUDGET-NOT-FOUND", "budget item not found")
+                    current = list(row[0])
+                    description = args.description if args.description is not None else current[0]
+                    major = args.major if args.major is not None else current[1]
+                    minor = args.minor if args.minor is not None else current[2]
+                    frequency = args.frequency if args.frequency is not None else current[3]
+                    amount = (_minor_amount(args.amount, ctx.currency.exponent)
+                              if args.amount is not None else current[4])
+                    _budget_category(repo, major, minor)
+                    repo._execute(
+                        f"UPDATE budget_item SET description={ph},major_category={ph},minor_category={ph},"
+                        f"payment_frequency={ph},amount_per_frequency_minor={ph},currency_code={ph} "
+                        f"WHERE budget_item_id={ph}",
+                        (description, major, minor, frequency, amount, ctx.currency.code, args.id))
+                    print("budget item changed")
+                    return 0
+            if kind == "income":
+                if action == "list":
+                    rows = repo._execute(
+                        "SELECT budget_income_id, description, amount_minor, currency_code, active "
+                        "FROM budget_income ORDER BY budget_income_id")
+                    for row in rows:
+                        print("\t".join(str(value) for value in row))
+                    return 0
+                if action == "add":
+                    amount = _minor_amount(args.amount, ctx.currency.exponent)
+                    repo._execute(
+                        f"INSERT INTO budget_income (description,amount_minor,currency_code) VALUES ({ph},{ph},{ph})",
+                        (args.description, amount, ctx.currency.code))
+                    print("budget income added")
+                    return 0
+                if action == "delete":
+                    repo._execute(f"DELETE FROM budget_income WHERE budget_income_id={ph}", (args.id,))
+                    print("budget income deleted")
+                    return 0
+                if action == "change":
+                    amount = _minor_amount(args.amount, ctx.currency.exponent) if args.amount is not None else None
+                    fields, params = [], []
+                    if args.description is not None:
+                        fields.append(f"description={ph}")
+                        params.append(args.description)
+                    if amount is not None:
+                        fields.append(f"amount_minor={ph}")
+                        params.append(amount)
+                    if not fields:
+                        raise BseError("E-BUDGET-NOT-FOUND", "no income changes supplied")
+                    repo._execute(f"UPDATE budget_income SET {','.join(fields)} WHERE budget_income_id={ph}",
+                                  tuple(params) + (args.id,))
+                    print("budget income changed")
+                    return 0
+            raise BseError("E-BUDGET-ACTION", "unsupported budget operation")
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
 def cmd_keys_init(args) -> int:
     if args.env != "dev":
         print("status=REJECTED code=E-CFG-NOT-ALLOWED detail=keys for this environment come from the secret store",
@@ -218,6 +371,49 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("db", help="database")
     dd = d.add_subparsers(dest="sub", required=True)
     dd.add_parser("migrate", parents=[common]).set_defaults(fn=cmd_db_migrate)
+
+    report = sub.add_parser("report", help="place generated reports")
+    report_actions = report.add_subparsers(dest="sub", required=True)
+    report_place = report_actions.add_parser("place", parents=[common])
+    report_place.add_argument("file")
+    report_place.set_defaults(fn=cmd_report_place)
+
+    budget = sub.add_parser("budget", parents=[common], help="maintain personal budget items, income and categories")
+    budget_common = budget.add_subparsers(dest="budget_kind", required=True)
+
+    budget_categories = budget_common.add_parser("categories", help="persisted budget categories")
+    budget_categories_actions = budget_categories.add_subparsers(dest="budget_action", required=True)
+    budget_categories_actions.add_parser("list").set_defaults(fn=cmd_budget)
+
+    for kind in ("item", "income"):
+        kind_parser = budget_common.add_parser(kind)
+        kind_actions = kind_parser.add_subparsers(dest="budget_action", required=True)
+        kind_actions.add_parser("list").set_defaults(fn=cmd_budget)
+
+        add_parser = kind_actions.add_parser("add")
+        add_parser.add_argument("--description", required=True)
+        add_parser.add_argument("--amount", required=True)
+        if kind == "item":
+            add_parser.add_argument("--major", required=True)
+            add_parser.add_argument("--minor", required=True)
+            add_parser.add_argument("--frequency", required=True,
+                                    choices=["Monthly", "Yearly", "Bi-Yearly", "Quarterly", "Weekly"])
+        add_parser.set_defaults(fn=cmd_budget)
+
+        change_parser = kind_actions.add_parser("change")
+        change_parser.add_argument("id", type=int)
+        change_parser.add_argument("--description")
+        change_parser.add_argument("--amount")
+        if kind == "item":
+            change_parser.add_argument("--major")
+            change_parser.add_argument("--minor")
+            change_parser.add_argument("--frequency",
+                                      choices=["Monthly", "Yearly", "Bi-Yearly", "Quarterly", "Weekly"])
+        change_parser.set_defaults(fn=cmd_budget)
+
+        delete_parser = kind_actions.add_parser("delete")
+        delete_parser.add_argument("id", type=int)
+        delete_parser.set_defaults(fn=cmd_budget)
 
     k = sub.add_parser("keys", help="development keys")
     kk = k.add_subparsers(dest="sub", required=True)
