@@ -1,9 +1,15 @@
 # Extraction App
 
-Security-first **Extract** step of an ETL pipeline for bank statements, and the first applet of a planned budgeting suite.
-Reads a statement workbook (`.xlsx`), hashes personal identifiers with a keyed one-way hash, scans descriptions for personal data,
-and loads statements and transactions into a database. Source region and currency are user settings (template: Portugal, EUR).
-No AI model runs on customer data.
+## Executive summary
+
+Extraction App is a secure first step in a planned budgeting solution: it takes bank statement workbooks and turns the relevant statement and transaction information into a consistent, reusable data format for reporting and analysis. It can run once for a selected statement or monitor an inbox folder for statements to process.
+
+The app is designed to reduce manual handling, keep customer and personal information protected, and provide an auditable record of each processing run. Personal identifiers are converted with a controlled one-way process, personal data in transaction descriptions is identified, and data is loaded only after validation checks pass. Region and currency settings are configurable. No AI model is used to process customer data.
+
+## Leadership resources
+
+- [Presentation - Management overview](docs/presentation/Bank_Statement_Extract_Agent_Overview.pptx) - business overview, scope, benefits, security considerations and next steps.
+- [High-Level Design (HLD)](docs/design/03_HLD.md) - architecture, major components and how the solution supports the requirements.
 
 ## Repository layout
 
