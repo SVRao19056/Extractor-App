@@ -105,6 +105,13 @@ No PII or raw statement values are recorded here.
 | 98 | 2026-12-18 | Copilot | Verification | Full suite passed 126 tests with 2 skipped; combined coverage measured 89%, below the configured 95% threshold. The result did not certify 95% testability for remaining environment/runtime-dependent paths. Implementation commit: `03cc85d`. | P-030, P-031, P-032, P-033 |
 | 99 | 2026-12-18 | User | Prompt received | Promote the completed working changes. | P-034 |
 | 100 | 2026-12-19 | Copilot | Audit reference | PT-NIF test coverage implementation commit for audit entries 83-84: `12c9093`. | P-024 |
+| 101 | 2026-12-19 | User | Prompt received | Change requirements for preparing a transaction monthly budget report in a Google Drive spreadsheet based on the attached workbook sample. | P-035 |
+| 102 | 2026-12-19 | Copilot | File changed | Added P-035 and amended the SRS for Google Sheets/Google Drive monthly period reports, import controls, period and category summaries, budgets and remaining balances, deposits/income, adjustments, mapping/ignore controls, reconciliation and rolling summaries. Implementation commit: `f3a5086`. | P-035 |
+| 103 | 2026-12-19 | User | Prompt received | Add personal budget maintenance using the persisted Categories, with budget items referenced by monthly and year-to-date income/expenditure reporting and add/change/delete support. | P-036 |
+| 104 | 2026-12-19 | Copilot | File changed | Added P-036 and SRS requirements for persisted budget categories, budget items and income, add/change/delete operations and reporting references. Implementation commit: `f3a5086`. | P-036 |
+| 105 | 2026-12-19 | User | Prompt received | Place generated spreadsheets under the BSE reports folder with configurable report directory/folder and month/run-sequence naming. | P-035, P-036 |
+| 106 | 2026-12-19 | Copilot | File changed | Added configurable `reports.directory` and `reports.folder`, report placement CLI and month naming (`MMM.xlsx`, `MMM-DD.xlsx`, `MMM-DD_##.xlsx`). Implementation commit: `f3a5086`. | P-035, P-036 |
+| 107 | 2026-12-19 | Copilot | Verification | Final compile and application suite passed 132 tests with 2 skipped. Measured coverage was 84%, below the configured 95% target. Implementation commit: `f3a5086`. | P-035, P-036 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
