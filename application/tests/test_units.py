@@ -171,6 +171,28 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         for text, expected in cases.items():
             self.assertEqual(self.cats(self.scan(text)), expected, text)
 
+    def test_pt_nif_rule_personal_prefixes_and_checksum(self):
+        cases = {
+            "NIF 100000002": ["TAX_ID"],  # valid checksum and personal prefix 1
+            "NIF 200000004": ["TAX_ID"],  # valid checksum and personal prefix 2
+            "NIF 300000006": ["TAX_ID"],  # valid checksum and personal prefix 3
+            "NIF 123456788": ["ACCOUNT_LIKE"],  # invalid checksum
+        }
+        for text, expected in cases.items():
+            self.assertEqual(self.cats(self.scan(text)), expected, text)
+
+    def test_pt_nif_rule_does_not_treat_non_personal_prefix_as_personal(self):
+        r = self.scan("NIF 999999990")
+        self.assertNotIn("TAX_ID", self.cats(r))
+
+    def test_pt_nif_rule_redacts_valid_personal_nif(self):
+        r = self.scan("PAGAMENTO NIF 100000002")
+        self.assertNotIn("100000002", r.text)
+        nif_findings = [f for f in r.findings if f.category == "TAX_ID"]
+        self.assertEqual(len(nif_findings), 1)
+        self.assertEqual(nif_findings[0].rule_id, "PT-NIF")
+        self.assertEqual(nif_findings[0].action, "redact")
+
     def test_redaction_replaces_value_with_token_and_hides_original(self):
         r = self.scan("PAGAMENTO NIF 123456789 OK")
         self.assertNotIn("123456789", r.text)
