@@ -22,6 +22,7 @@ from .persistence import open_repository
 from .pipeline import run_extract
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .report_naming import next_report_path
+from .report_workbook import create_report
 from .settings import load_keys, load_settings
 from .watcher import watch_inbox
 
@@ -187,6 +188,26 @@ def cmd_report_place(args) -> int:
         return exc.exit_code
     except OSError:
         print("status=FAILED code=E-FILE-FORMAT detail=cannot place report", file=sys.stderr)
+        return 3
+
+
+def cmd_report_generate(args) -> int:
+    try:
+        settings = _load(args)
+        template = Path(args.template).expanduser().resolve()
+        if not template.is_file():
+            raise BseError("E-FILE-FORMAT", "report template file not found")
+        database = Path(settings.database["path"]).expanduser()
+        directory = Path(settings.reports["directory"]) / settings.reports["folder"]
+        target = next_report_path(directory, date.today())
+        create_report(database, template, target)
+        print(f"report generated: {target}")
+        return 0
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+    except (OSError, ValueError) as exc:
+        print(f"status=FAILED code=E-FILE-FORMAT detail={type(exc).__name__}", file=sys.stderr)
         return 3
 
 
@@ -377,6 +398,10 @@ def main(argv: list[str] | None = None) -> int:
     report_place = report_actions.add_parser("place", parents=[common])
     report_place.add_argument("file")
     report_place.set_defaults(fn=cmd_report_place)
+
+    report_generate = report_actions.add_parser("generate", parents=[common])
+    report_generate.add_argument("--template", required=True)
+    report_generate.set_defaults(fn=cmd_report_generate)
 
     budget = sub.add_parser("budget", parents=[common], help="maintain personal budget items, income and categories")
     budget_common = budget.add_subparsers(dest="budget_kind", required=True)

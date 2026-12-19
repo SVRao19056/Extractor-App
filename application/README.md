@@ -18,6 +18,20 @@ python3 -m bse report place generated-report.xlsx
 
 The default development location is `~/bse/reports/bse`. Naming is automatic: `MMM.xlsx` for the first report in a month, `MMM-DD.xlsx` for a later day/run sequence, and `MMM-DD_##.xlsx` for subsequent runs on the same day. Configure `[reports] directory` and `folder` in `settings/*.toml`.
 
+To generate a database-backed workbook from a compatible statement template:
+
+```bash
+python3 -m bse report generate --template /path/to/template.xlsx
+```
+
+Generated summary values are materialized in Python from database data rather than spreadsheet formulas. Generated reports remove legacy annotation blocks and apply thin dark-grey borders across each tab's used range.
+
+The rolling summary uses three subcolumns per category: current-period expense, budget minus current expense, and cumulative year-to-date budget remaining. Variance cells are populated from database values and statically colored green for a remaining budget/excess and red for a deficit; no Excel formulas calculate these values.
+
+Income categories with no budget (for example Lucy Deposit and Satin Deposit) use only Current and YTD columns. Expense totals include debit transactions only, income totals include matching credit transactions only, and currency formatting is applied to the summary's numeric cells.
+
+The rolling first tab includes Tax, Satin Expense, US Related and Entertainment with the same database-backed subcolumn and variance behavior as other expense categories. Rolling widths follow the attached sample layout.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .
