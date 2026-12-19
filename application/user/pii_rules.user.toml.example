@@ -1,20 +1,145 @@
-# Copy to ~/.config/bse/pii_rules.user.toml (owner-only, mode 600). This file may hold real names:
-# treat it as sensitive and never commit it (SEC-11).
+# Copy instruction (manual operation): copy this example to ~/.config/bse/pii_rules.user.toml,
+# restrict it to the owner (mode 600), and keep the populated file outside the repository.
+# This file may hold real names: treat it as sensitive and never commit it (SEC-11).
+# The application/developer setup tool does not copy or populate this PII rules file automatically;
+# create and populate it locally, then set [pii].rules_file in the private user settings.
 # Allowed categories: PERSON_NAME, TAX_ID, BANK_ACCOUNT, PHONE, EMAIL, CARD,
 # ADDRESS_PART, ACCOUNT_LIKE, CUSTOM.
 # Use fictional values in this example; see README.md for instructions.
+# Each words string is a complete exact phrase/name, not a parsed first/middle/last-name entry.
+# Whitespace in the configured phrase is the name/phrase separator and is matched flexibly against
+# one or more whitespace characters in text. Punctuation is significant: add separate entries for
+# variants such as "John S Doe", "John S. Doe", or "Doe, John S".
+# Individual components can be added as separate entries, but matching "John" or "Doe" alone may
+# cause false positives; prefer complete phrases unless broader matching is intended.
+#
+# === CATEGORY HEADINGS, SAMPLE VALUES, AND ACTIVE/COMMENTED EXAMPLES ===
+# The TOML structures below are documentation examples. Lines prefixed with "#" are comments;
+# uncomment a complete structure if you intentionally want it to become active. Use
+# fictional/synthetic values in repository examples and keep populated local PII outside git.
+#
+# PERSON_NAME
+# [[word_list]]
+# id = "USR-NAMES"
+# category = "PERSON_NAME"
+# words = ["John S Doe", "John S. Doe", "Doe, John S", "Example Person"]
+# whole_word = true
+# action = "redact"
+#
+# TAX_ID
+# [[word_list]]
+# id = "USR-TAX-ID"
+# category = "TAX_ID"
+# words = ["", "TAX-000002"]
+# whole_word = true
+# action = "redact"
+# Use synthetic/non-valid identifiers in examples.
+#
+# BANK_ACCOUNT
+# [[word_list]]
+# id = "USR-BANK-ACCOUNT"
+# category = "BANK_ACCOUNT"
+# words = ["SAMPLE-IBAN-000001", "SAMPLE-IBAN-000002"]
+# whole_word = true
+# action = "redact"
+# Prefer validated account formats/checksum rules over broad account-number regexes.
+#
+# PHONE
+# [[word_list]]
+# id = "USR-PHONE"
+# category = "PHONE"
+# words = ["+000 000 000000", "+000 000 000001"]
+# whole_word = true
+# action = "redact"
+#
+# EMAIL
+# [[word_list]]
+# id = "USR-EMAIL"
+# category = "EMAIL"
+# words = ["john.doe@example.invalid", "family@example.invalid"]
+# whole_word = true
+# action = "redact"
+# ".invalid" is reserved for non-operational examples.
+#
+# CARD
+# [[word_list]]
+# id = "USR-CARD"
+# category = "CARD"
+# words = ["CARD-SAMPLE-0001", "CARD-SAMPLE-0002"]
+# whole_word = true
+# action = "redact"
+# Real card numbers should normally be handled by checksum/detector rules, not copied here.
+#
+# ADDRESS_PART
+# [[word_list]]
+# id = "USR-ADDRESS"
+# category = "ADDRESS_PART"
+# words = ["1 Example Street", "Example Square"]
+# whole_word = true
+# action = "redact"
+#
+# ACCOUNT_LIKE
+# [[word_list]]
+# id = "USR-ACCOUNT-LIKE"
+# category = "ACCOUNT_LIKE"
+# words = ["CUSTOMER-SAMPLE-001", "HOUSEHOLD-SAMPLE-001"]
+# whole_word = true
+# action = "redact"
+#
+# CUSTOM
+# [[word_list]]
+# id = "USR-CUSTOM-FAMILY-REF"
+# category = "CUSTOM"
+# words = ["FAMILY-SAMPLE-001", "EMPLOYER-SAMPLE-001"]
+# whole_word = true
+# action = "redact"
+# Or use a regex:
+# [[regex]]
+# id = "USR-CUSTOM-REGEX"
+# category = "CUSTOM"
+# pattern = 'SAMPLE\s?\d{6,}'
+# flags = ["IGNORECASE"]
+# action = "flag"
 schema_version = 1
 
 [[word_list]]
 id = "USR-FAMILY"            # must match ^USR-[A-Z0-9_-]{1,40}$
 category = "PERSON_NAME"
-words = ["EXAMPLE PERSON", "SAMPLE PERSON"]
+# Complete-name examples: add the authorized/local variants intended to be detected.
+words = ["Example Person", "Sample Person"]
 whole_word = true
 action = "redact"
 
 [[regex]]
+# Rule ID (not PII): USR- identifies a user rule; EMPLOYER-REF describes the purpose.
+# The pattern matches REF optionally followed by whitespace and 6 or more digits.
 id = "USR-EMPLOYER-REF"
 category = "CUSTOM"
 pattern = 'REF\s?\d{6,}'
 flags = ["IGNORECASE"]
 action = "flag"
+
+#EMAIL
+ [[word_list]]
+ id = "USR-EMAIL"
+ category = "EMAIL"
+ words = ["john.doe@example.invalid", "family@example.invalid"]
+ whole_word = true
+ action = "redact"
+
+ # ADDRESS_PART
+ [[word_list]]
+ id = "USR-ADDRESS"
+ category = "ADDRESS_PART"
+ words = ["1 Example Street", "Example Square", "0000-000"]
+ whole_word = true
+ action = "redact"
+
+ # ACCOUNT_LIKE
+ [[word_list]]
+ id = "USR-ACCOUNT-LIKE"
+ category = "ACCOUNT_LIKE"
+ words = ["ACCOUNT-SAMPLE-001"]
+ whole_word = true
+ action = "redact"
+

@@ -124,6 +124,10 @@ No PII or raw statement values are recorded here.
 | 117 | 2026-12-19 | Copilot | File changed | Added variable category layouts, with Lucy/Satin deposits reduced to Current/YTD and expense transactions separated from income credits; currency formatting applied through total-to-date rows. Implementation commit: `1635398`. | P-035 |
 | 118 | 2026-12-19 | User | Prompt received | Match the attached rolling-summary column widths and remove extra category columns while restoring missing Tax, Satin Expense, US Related and Entertainment columns. | P-035 |
 | 119 | 2026-12-19 | Copilot | File changed | Applied the attached first-tab widths, removed Shared/Lucy Expense layout columns and added Tax, Satin Expense, US Related and Entertainment database-backed categories. Implementation commit: `1635398`. | P-035 |
+| 120 | 2026-12-19 | User | Prompt received | Persist personal budget values and shared category budgets; use Shared Budget values in income/expenditure reporting and wrap required report headings. | P-035, P-036 |
+| 121 | 2026-12-19 | Copilot | File changed | Added shared-budget migration/CLI maintenance, shared-value override in report budgets and a bordered Category Expense Breakdown sheet with wrapped Shared / Budget headings. | P-035, P-036 |
+| 122 | 2026-12-19 | User | Prompt received | Correct rolling-summary defect annotations: monthly budget row placement/N/A patterns, income category N/A patterns and total-till-date cumulative budget. | P-035 |
+| 123 | 2026-12-19 | Copilot | File changed | Moved monthly budgets to Budgeted subcolumns, marked non-applicable cells N/A, marked income monthly-budget entries N/A and corrected total-till-date cumulative budget values. | P-035 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

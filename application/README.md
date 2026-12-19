@@ -32,6 +32,10 @@ Income categories with no budget (for example Lucy Deposit and Satin Deposit) us
 
 The rolling first tab includes Tax, Satin Expense, US Related and Entertainment with the same database-backed subcolumn and variance behavior as other expense categories. Rolling widths follow the attached sample layout.
 
+Shared-budget values are persisted per major/minor category in `budget_category.shared_budget_minor`. The report's `Category Expense Breakdown` sheet stores the shared value in a wrapped `Shared / Budget` column, and a non-zero shared value overrides item-derived monthly budget when calculating the rolling income/expenditure report.
+
+Monthly-budget rows show the monthly budget in the `Budgeted` subcolumn and `N/A` in the other subcolumns. Income categories show `N/A` in the monthly-budget row. Total-till-date expense rows show total expense, cumulative budget and cumulative budget remaining in their three subcolumns.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

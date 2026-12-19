@@ -250,10 +250,22 @@ def cmd_budget(args) -> int:
             ph = repo.ph
             if kind == "categories" and action == "list":
                 rows = repo._execute(
-                    "SELECT major_category, minor_category, parent_major_category, payment_frequency "
+                    "SELECT major_category, minor_category, parent_major_category, payment_frequency, "
+                    "COALESCE(shared_budget_minor,0) "
                     "FROM budget_category ORDER BY category_id")
                 for row in rows:
                     print("\t".join("" if value is None else str(value) for value in row))
+                return 0
+            if kind == "categories" and action == "change":
+                major = args.major
+                minor = args.minor
+                _budget_category(repo, major, minor)
+                amount = _minor_amount(args.shared_budget, ctx.currency.exponent)
+                repo._execute(
+                    f"UPDATE budget_category SET shared_budget_minor={ph} "
+                    f"WHERE major_category={ph} AND minor_category={ph}",
+                    (amount, major, minor))
+                print("category shared budget changed")
                 return 0
             if kind == "item":
                 if action == "list":
@@ -409,6 +421,11 @@ def main(argv: list[str] | None = None) -> int:
     budget_categories = budget_common.add_parser("categories", help="persisted budget categories")
     budget_categories_actions = budget_categories.add_subparsers(dest="budget_action", required=True)
     budget_categories_actions.add_parser("list").set_defaults(fn=cmd_budget)
+    category_change = budget_categories_actions.add_parser("change")
+    category_change.add_argument("--major", required=True)
+    category_change.add_argument("--minor", required=True)
+    category_change.add_argument("--shared-budget", required=True)
+    category_change.set_defaults(fn=cmd_budget)
 
     for kind in ("item", "income"):
         kind_parser = budget_common.add_parser(kind)

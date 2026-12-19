@@ -148,6 +148,15 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
         else:
             monthly_budget[category] += row["amount_per_frequency_minor"] / 100
 
+    shared_rows = con.execute(
+        "SELECT major_category, COALESCE(shared_budget_minor,0) AS shared_budget_minor "
+        "FROM budget_category"
+    ).fetchall()
+    for row in shared_rows:
+        category = header_lookup.get(normalize_category(row["major_category"]))
+        if category is not None and row["shared_budget_minor"] > 0:
+            monthly_budget[category] = row["shared_budget_minor"] / 100
+
     cumulative_expense = defaultdict(float)
     cumulative_budget = defaultdict(float)
     months = sorted(totals)
@@ -187,16 +196,16 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     for header in headers:
         start_col = start_columns[header]
         if header in income_headers:
-            ws.cell(budget_row, start_col).value = None
-            ws.cell(budget_row, start_col + 1).value = None
+            ws.cell(budget_row, start_col).value = "N/A"
+            ws.cell(budget_row, start_col + 1).value = "N/A"
         else:
-            ws.cell(budget_row, start_col).value = monthly_budget.get(header, 0)
-            ws.cell(budget_row, start_col + 1).value = 0
-            ws.cell(budget_row, start_col + 2).value = monthly_budget.get(header, 0)
+            ws.cell(budget_row, start_col).value = "N/A"
+            ws.cell(budget_row, start_col + 1).value = monthly_budget.get(header, 0)
+            ws.cell(budget_row, start_col + 2).value = "N/A"
             for col in (start_col + 1, start_col + 2):
                 ws.cell(budget_row, col).fill = PatternFill(
                     "solid",
-                    fgColor=VARIANCE_GREEN if ws.cell(budget_row, col).value >= 0 else VARIANCE_RED,
+                    fgColor=VARIANCE_GREEN if isinstance(ws.cell(budget_row, col).value, (int, float)) and ws.cell(budget_row, col).value >= 0 else "FFFFFF",
                 )
 
     ytd_row = budget_row + 1
@@ -211,7 +220,7 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
             ytd_budget = cumulative_budget[header]
             ytd_remaining = ytd_budget - ytd_expense
             ws.cell(ytd_row, start_col).value = ytd_expense
-            ws.cell(ytd_row, start_col + 1).value = ytd_remaining
+            ws.cell(ytd_row, start_col + 1).value = ytd_budget
             ws.cell(ytd_row, start_col + 2).value = ytd_remaining
             for col in (start_col + 1, start_col + 2):
                 ws.cell(ytd_row, col).fill = PatternFill(
@@ -240,6 +249,55 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
                 cell.value = None
 
     apply_used_range_borders(wb)
+    if "Category Expense Breakdown" not in wb.sheetnames:
+        breakdown = wb.create_sheet("Category Expense Breakdown")
+    else:
+        breakdown = wb["Category Expense Breakdown"]
+    breakdown.sheet_view.showGridLines = False
+    breakdown["A1"] = "Category Expense Breakdown"
+    breakdown.merge_cells("A1:H1")
+    breakdown["A1"].font = Font(bold=True, size=14)
+    headers = ["Major\nCategory", "Monthly\nTotal", "Yearly\nTotal", "Monthly\nTotal ($)",
+               "% of\nBudget", "Daily\nBudget", "Shared\nBudget"]
+    for col, heading in enumerate(headers, start=1):
+        breakdown.cell(3, col).value = heading
+        breakdown.cell(3, col).alignment = openpyxl.styles.Alignment(
+            horizontal="center", vertical="center", wrap_text=True)
+        breakdown.cell(3, col).font = Font(bold=True)
+
+    breakdown_rows = con.execute(
+        "SELECT major_category, COALESCE(SUM(amount_per_frequency_minor),0) AS item_minor "
+        "FROM budget_item WHERE active=1 GROUP BY major_category"
+    ).fetchall()
+    for row_index, row in enumerate(breakdown_rows, start=4):
+        major = row["major_category"]
+        values = con.execute(
+            "SELECT amount_per_frequency_minor, payment_frequency FROM budget_item "
+            "WHERE active=1 AND major_category=?",
+            (major,)).fetchall()
+        monthly = 0
+        for item in values:
+            frequency = item["payment_frequency"]
+            amount = item["amount_per_frequency_minor"] / 100
+            monthly += {"Monthly": amount,
+                        "Yearly": amount / 12,
+                        "Bi-Yearly": amount / 6,
+                        "Quarterly": amount / 3,
+                        "Weekly": amount * 52 / 12}.get(frequency, amount)
+        shared = con.execute(
+            "SELECT COALESCE(MAX(shared_budget_minor),0) FROM budget_category WHERE major_category=?",
+            (major,)).fetchone()[0] / 100
+        effective = shared if shared > 0 else monthly
+        breakdown.cell(row_index,1).value = major
+        breakdown.cell(row_index,2).value = effective
+        breakdown.cell(row_index,3).value = effective * 12
+        breakdown.cell(row_index,6).value = effective / 30
+        breakdown.cell(row_index,7).value = shared
+    for row in breakdown.iter_rows():
+        for cell in row:
+            if cell.value is not None:
+                cell.alignment = openpyxl.styles.Alignment(vertical="center", wrap_text=True)
+    border_all(breakdown)
     rolling_widths = {
         "A": 16.88, "B": 12.63, "C": 9.5, "D": 8.25, "E": 9.25, "F": 9.13,
         "G": 8.63, "H": 9.88, "I": 9.13, "J": 8.25, "K": 7.38, "L": 8.75,

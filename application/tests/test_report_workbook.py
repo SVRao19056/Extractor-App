@@ -22,6 +22,7 @@ class ReportWorkbookTests(unittest.TestCase):
                 "CREATE TABLE statement_transaction (movement_date TEXT, description TEXT, amount_minor INTEGER);"
                 "CREATE TABLE budget_item (major_category TEXT, amount_per_frequency_minor INTEGER,"
                 "payment_frequency TEXT, active INTEGER);"
+                "CREATE TABLE budget_category (major_category TEXT, shared_budget_minor INTEGER);"
             )
             connection.execute(
                 "INSERT INTO statement_transaction VALUES (?, ?, ?)",
@@ -29,6 +30,9 @@ class ReportWorkbookTests(unittest.TestCase):
             connection.execute(
                 "INSERT INTO budget_item VALUES (?, ?, ?, ?)",
                 ("Grocery", 20000, "Monthly", 1))
+            connection.execute(
+                "INSERT INTO budget_category VALUES (?, ?)",
+                ("Grocery", 40000))
             connection.commit()
             connection.close()
 
@@ -53,8 +57,12 @@ class ReportWorkbookTests(unittest.TestCase):
             self.assertEqual("Entertainment", rolling["AC3"].value)
             self.assertEqual("center", rolling["B3"].alignment.horizontal)
             self.assertIsNone(rolling["A16"].value)
+            budget_row = 6
+            self.assertEqual("N/A", rolling["N6"].value)
+            self.assertEqual(400, rolling["O6"].value)
+            self.assertEqual("N/A", rolling["P6"].value)
             self.assertEqual(12.34, rolling["N5"].value)
-            self.assertAlmostEqual(187.66, rolling["O5"].value)
+            self.assertAlmostEqual(387.66, rolling["O5"].value)
             self.assertEqual("C6EFCE", rolling["O5"].fill.fgColor.rgb[-6:])
             formula_count = sum(
                 cell.data_type == "f"
