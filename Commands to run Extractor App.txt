@@ -1,0 +1,30 @@
+Commands to run Extractor App
+
+To import new statement
+Put your bank statement file in the inbox (normally bse\inbox in your user folder), then run this from Extractor-App, using the same Python as in the instructions:
+
+..\bse-venv\Scripts\python.exe scripts/bse_local.py extract "Montepio Sept 5 to Sept 21.xlsx"
+
+
+To generate report again
+
+..\bse-venv\Scripts\python.exe scripts/bse_local.py report generate --template ..\bse_update\manual.xlsx
+
+
+To check what's stored in the default database, run:
+
+run ..\bse-venv\Scripts\python.exe ..\bse_update\count.py
+
+
+ Test
+```
+..\bse-venv\Scripts\python.exe scripts/bse_local.py test
+```
+Expect: `OK`, **157 tests** (Linux result). On Windows, any failure that was not in the baseline: STOP and report it.
+
+The repository's `AGENTS.md` also requires coverage:
+```
+$env:PYTHONPATH="application/src"
+..\bse-venv\Scripts\python.exe -m coverage run --source=bse -m unittest discover -s application/tests -t application/tests
+..\bse-venv\Scripts\python.exe -m coverage report
+```

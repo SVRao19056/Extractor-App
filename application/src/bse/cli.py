@@ -16,7 +16,8 @@ from pathlib import Path
 
 from . import __version__, logs
 from .audit import AuditLogger, current_actor
-from . import categories
+from . import budget as budget_model, categories, mapping
+from .persistence.sqlite import SqliteRepository
 from .budget import _add_masters, import_workbook
 from .context import build_context
 from .errors import BseError
@@ -194,6 +195,18 @@ def cmd_report_place(args) -> int:
         return 3
 
 
+def statement_range(database: Path) -> tuple:
+    """(count, first date, last date) of the loaded bank transactions."""
+    repo = SqliteRepository(str(database))
+    repo.connect()
+    try:
+        repo.check_schema()
+        return tuple(repo._execute(
+            "SELECT COUNT(*),MIN(movement_date),MAX(movement_date) FROM statement_transaction")[0])
+    finally:
+        repo.close()
+
+
 def cmd_report_generate(args) -> int:
     try:
         settings = _load(args)
@@ -208,6 +221,12 @@ def cmd_report_generate(args) -> int:
                 date.fromisoformat(value)
         unmatched = target.with_name(f"{target.stem}-unmatched.xlsx")
         unmatched.unlink(missing_ok=True)
+        count, first, last = statement_range(database)
+        if not count:
+            print(f"status=REJECTED detail=no bank transactions in {database}: load a statement first "
+                  "with 'bse extract <file in inbox>'", file=sys.stderr)
+            return 3
+        print(f"transactions: {count} from {first} to {last} in {database}")
         create_report(database, template, target, args.date_from, args.date_to, unmatched, args.plan)
         print(f"report generated: {target}")
         if unmatched.exists():
@@ -255,26 +274,19 @@ def cmd_category(args) -> int:
     try:
         _, _, repo = _budget_context(args)
         try:
-            action, level = args.category_action, getattr(args, "level", None)
+            action = args.category_action
             if action == "list":
-                for row in categories.list_categories(repo):
-                    print(f"{row['major']}: {', '.join(row['minors'])}")
+                for node in categories.tree(repo):
+                    print("  " * node["depth"] + node["name"])
                 return 0
-            if level == "major":
-                if action == "add":
-                    categories.add_major(repo, args.name, args.position)
-                elif action == "rename":
-                    categories.rename_major(repo, args.name, args.to)
-                elif action == "move":
-                    categories.move_major(repo, args.name, args.position)
-                else:
-                    categories.delete_major(repo, args.name, args.move_to)
-            elif action == "add":
-                categories.add_minor(repo, args.name, args.major)
-            elif action == "update":
-                categories.update_minor(repo, args.name, args.to, args.major)
+            if action == "add":
+                categories.add(repo, args.name, args.parent, args.position)
+            elif action == "rename":
+                categories.rename(repo, args.name, args.to)
+            elif action == "move":
+                categories.move(repo, args.name, args.parent, to_top=args.top, position=args.position)
             else:
-                categories.delete_minor(repo, args.name)
+                categories.delete(repo, args.name, args.move_to)
             print("done: run 'report generate' to refresh the spreadsheet")
             return 0
         finally:
@@ -285,29 +297,84 @@ def cmd_category(args) -> int:
 
 
 def _add_category_commands(sub, common) -> None:
-    root = sub.add_parser("category", help="create, read, update and delete categories")
-    levels = root.add_subparsers(dest="level", required=True)
-    listing = levels.add_parser("list", parents=[common])
-    listing.set_defaults(fn=cmd_category, category_action="list")
-    for level, actions in (("major", ("add", "rename", "move", "delete")), ("minor", ("add", "update", "delete"))):
-        group = levels.add_parser(level).add_subparsers(dest="category_action", required=True)
-        for action in actions:
-            parser = group.add_parser(action, parents=[common])
-            parser.add_argument("name")
-            parser.set_defaults(fn=cmd_category)
-            if action == "rename":
-                parser.add_argument("--to", required=True)
-            if action == "update":
-                parser.add_argument("--to")
-                parser.add_argument("--major")
-            if level == "minor" and action == "add":
-                parser.add_argument("--major", required=True)
-            if action == "move":
-                parser.add_argument("--position", type=int, required=True)
-            if level == "major" and action == "add":
-                parser.add_argument("--position", type=int)
-            if level == "major" and action == "delete":
-                parser.add_argument("--move-to")
+    root = sub.add_parser("category", help="maintain the category tree")
+    actions = root.add_subparsers(dest="category_action", required=True)
+    actions.add_parser("list", parents=[common]).set_defaults(fn=cmd_category)
+    for action in ("add", "rename", "move", "delete"):
+        parser = actions.add_parser(action, parents=[common])
+        parser.add_argument("name")
+        parser.set_defaults(fn=cmd_category)
+        if action in ("add", "move"):
+            parser.add_argument("--parent")
+            parser.add_argument("--position", type=int)
+        if action == "move":
+            parser.add_argument("--top", action="store_true", help="make it a major category")
+        if action == "rename":
+            parser.add_argument("--to", required=True)
+        if action == "delete":
+            parser.add_argument("--move-to")
+
+
+def _with_repo(args, work) -> int:
+    try:
+        _, _, repo = _budget_context(args)
+        try:
+            work(repo)
+            return 0
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
+def cmd_rule(args) -> int:
+    def work(repo):
+        if args.rule_action == "list":
+            for pattern, vendor, category in mapping.rules(repo):
+                print(f"{pattern} -> {vendor} / {category}")
+        elif args.rule_action == "set":
+            mapping.set_rule(repo, args.keyword, args.merchant, args.category)
+        else:
+            mapping.delete_rule(repo, args.keyword)
+    return _with_repo(args, work)
+
+
+def cmd_share(args) -> int:
+    def work(repo):
+        value = None if getattr(args, "inherit", False) else getattr(args, "multiplier", None)
+        if args.share_action == "item":
+            budget_model.share_item(repo, args.major, args.description, value)
+        elif args.share_action == "category":
+            budget_model.share_category(repo, args.name, value)
+        else:
+            for category, description, monthly, factor in budget_model.sharing_rows(repo):
+                print(f"{category} | {description} | {monthly:.2f} | x{factor:g}")
+    return _with_repo(args, work)
+
+
+def _add_rule_and_share_commands(sub, common) -> None:
+    rule = sub.add_parser("rule", help="keyword rules for merchant and category")
+    actions = rule.add_subparsers(dest="rule_action", required=True)
+    for action in ("list", "set", "delete"):
+        parser = actions.add_parser(action, parents=[common])
+        parser.set_defaults(fn=cmd_rule)
+        if action != "list":
+            parser.add_argument("keyword")
+        if action == "set":
+            parser.add_argument("--merchant", required=True)
+            parser.add_argument("--category", required=True)
+    share = sub.add_parser("share", help="which budget amounts are shared")
+    actions = share.add_subparsers(dest="share_action", required=True)
+    actions.add_parser("list", parents=[common]).set_defaults(fn=cmd_share)
+    for action, names in (("item", ("major", "description")), ("category", ("name",))):
+        parser = actions.add_parser(action, parents=[common])
+        parser.set_defaults(fn=cmd_share)
+        for name in names:
+            parser.add_argument(name)
+        choice = parser.add_mutually_exclusive_group(required=True)
+        choice.add_argument("--multiplier", type=float)
+        choice.add_argument("--inherit", action="store_true", help="remove the setting")
 
 
 def _budget_context(args):
@@ -358,17 +425,6 @@ def cmd_budget(args) -> int:
                     "FROM budget_category ORDER BY category_id")
                 for row in rows:
                     print("\t".join("" if value is None else str(value) for value in row))
-                return 0
-            if kind == "categories" and action == "change":
-                major = args.major
-                minor = args.minor
-                _budget_category(repo, major, minor)
-                amount = _minor_amount(args.shared_budget, ctx.currency.exponent)
-                repo._execute(
-                    f"UPDATE budget_category SET shared_budget_minor={ph} "
-                    f"WHERE major_category={ph} AND minor_category={ph}",
-                    (amount, major, minor))
-                print("category shared budget changed")
                 return 0
             if kind == "item":
                 if action == "list":
@@ -535,6 +591,7 @@ def main(argv: list[str] | None = None) -> int:
     exclude.set_defaults(fn=cmd_exclude)
 
     _add_category_commands(sub, common)
+    _add_rule_and_share_commands(sub, common)
 
     budget = sub.add_parser("budget", parents=[common], help="maintain personal budget items, income and categories")
     budget_common = budget.add_subparsers(dest="budget_kind", required=True)
@@ -542,11 +599,6 @@ def main(argv: list[str] | None = None) -> int:
     budget_categories = budget_common.add_parser("categories", help="persisted budget categories")
     budget_categories_actions = budget_categories.add_subparsers(dest="budget_action", required=True)
     budget_categories_actions.add_parser("list").set_defaults(fn=cmd_budget)
-    category_change = budget_categories_actions.add_parser("change")
-    category_change.add_argument("--major", required=True)
-    category_change.add_argument("--minor", required=True)
-    category_change.add_argument("--shared-budget", required=True)
-    category_change.set_defaults(fn=cmd_budget)
 
     budget_import = budget_common.add_parser("import", help="replace categories and budget items from a workbook")
     budget_import.add_argument("file")

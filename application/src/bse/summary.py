@@ -14,7 +14,8 @@ def rolling_summary(repo, plan: str | None = None) -> dict:
         raise BseError("E-BUDGET-CATEGORY", "no major categories: import a budget workbook or add one")
     major_of = budget.rollup(repo)
     resolve = mapping.resolver(repo)
-    categories = budget.category_budgets(repo, plan)
+    nodes = budget.budget_tree(repo, plan)
+    categories = [{"major": n["name"], **n} for n in nodes if not n["depth"]]
     monthly_budget = {row["major"]: row["budget"] for row in categories}
     spent = defaultdict(lambda: defaultdict(float))
     unmapped: dict[str, float] = defaultdict(float)
@@ -48,6 +49,6 @@ def rolling_summary(repo, plan: str | None = None) -> dict:
         "totals": {c: {"current": round(total[c], 2), "ytd": round(allowed[c] - total[c], 2)} for c in columns},
         "unmapped": {name: round(value, 2) for name, value in sorted(unmapped.items())},
         "budgets": categories,
-        "budget_items": budget.items(repo, plan),
+        "budget_tree": nodes,
         "rate": rate,
     }

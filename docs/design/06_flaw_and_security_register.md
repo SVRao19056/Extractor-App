@@ -82,6 +82,8 @@ Use this table for anything found later: by a human, an agent review, a test, or
 |---------|------------|--------------------------------|--------------------------------------------|-------------|-----|--------------------------------------------------|--------------------------------------------------------|----------------------------------|--------|
 | F-000 | 2026-11-27 | author | `06` section 3 | Register created; risks RISK-01 to RISK-17 recorded above at design time | n/a | design | n/a | n/a | Baseline |
 | F-001 | 2026-11-29 | User | `application/src/bse/privacy/rules.py`, `BI-LONGDIGITS` | Slash-delimited merchant trip identifier was matched as `ACCOUNT_LIKE` and tokenized in a transaction description | L | code | stand-alone numeric boundary refinement | PII scanner and pipeline regression tests | Fixed |
+| F-002 | 2026-12-23 | User | `bse report generate` | A database with no bank transactions produced a report of zero totals without any warning | M | code | the command now stops and names the database | `test_budget` | Fixed |
+| F-003 | 2026-12-23 | User | `period_sheet`, period tab heading | Heading kept the template's dates instead of the report's period | L | code | heading built from the selected transactions | `test_mapping` | Fixed |
 
 ## 6. Reviewer checklist (for people or agents)
 

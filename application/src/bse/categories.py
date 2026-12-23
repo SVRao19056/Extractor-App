@@ -1,7 +1,6 @@
-"""Create, read, update and delete major and minor categories. Used by the CLI now and a UI later."""
+"""The category tree and its CRUD. Used by the CLI now and a UI later."""
 from __future__ import annotations
 
-from . import budget
 from .errors import BseError
 from .mapping import _transaction, match_key
 
@@ -17,68 +16,111 @@ def _fail(message: str):
     raise BseError("E-BUDGET-CATEGORY", message)
 
 
-def _major(repo, name) -> str:
-    found = next((m for m in budget.major_categories(repo) if match_key(m) == match_key(name)), None)
-    return found if found is not None else _fail(f"unknown major category: {name}")
+def tree(repo) -> list[dict]:
+    """Every category, parents before children, with its depth and root (major) category."""
+    rows = repo._execute("SELECT category_id,name,name_key,parent_id FROM category "
+                         "ORDER BY sort_order,category_id")
+    children: dict = {}
+    for row in rows:
+        children.setdefault(row[3], []).append(row)
+    result: list[dict] = []
+
+    def walk(parent_id, depth, root):
+        for category_id, name, key, _ in children.get(parent_id, ()):
+            top = root or name
+            result.append({"id": category_id, "name": name, "key": key, "parent_id": parent_id,
+                           "depth": depth, "root": top})
+            walk(category_id, depth + 1, top)
+    walk(None, 0, None)
+    return result
 
 
-def _minor(repo, name) -> tuple:
-    rows = repo._execute(f"SELECT minor_key,minor_name,major_name FROM category_map WHERE minor_key={repo.ph}",
-                         (match_key(name),))
-    return rows[0] if rows else _fail(f"unknown minor category: {name}")
+def major_categories(repo) -> list[str]:
+    return [node["name"] for node in tree(repo) if not node["depth"]]
 
 
-def list_categories(repo) -> list[dict]:
-    minors: dict[str, list[str]] = {}
-    for minor, major in repo._execute("SELECT minor_name,major_name FROM category_map ORDER BY minor_key"):
-        minors.setdefault(match_key(major), []).append(minor)
-    return [{"major": m, "minors": minors.get(match_key(m), [])} for m in budget.major_categories(repo)]
+def rollup(repo):
+    """f(category) -> its root (major) category, or None when it is not in the tree."""
+    table = {node["key"]: node["root"] for node in tree(repo)}
+    return lambda category: table.get(match_key(category))
 
 
-def _write_order(repo, names: list[str]) -> None:
-    for order, name in enumerate(names):
-        repo._execute(f"UPDATE major_category SET sort_order={repo.ph} WHERE name={repo.ph}", (order, name))
+def _find(nodes: list[dict], name) -> dict:
+    key = match_key(name)
+    return next((n for n in nodes if n["key"] == key), None) or _fail(f"unknown category: {name}")
 
 
-def add_major(repo, name, position: int | None = None) -> None:
+def _subtree(nodes: list[dict], node: dict) -> set:
+    ids = {node["id"]}
+    for other in nodes:  # parents come first
+        if other["parent_id"] in ids:
+            ids.add(other["id"])
+    return ids
+
+
+def _place(repo, category_id: int, parent_id, position: int | None) -> None:
+    ph = repo.ph
+    siblings = [n["id"] for n in tree(repo) if n["parent_id"] == parent_id and n["id"] != category_id]
+    siblings.insert(len(siblings) if position is None else max(position - 1, 0), category_id)
+    for order, sibling in enumerate(siblings):
+        repo._execute(f"UPDATE category SET sort_order={ph} WHERE category_id={ph}", (order, sibling))
+
+
+def insert(repo, name: str, parent_id=None) -> int:
+    """Add a node inside the caller's transaction and return its id."""
+    ph = repo.ph
+    order = repo._execute("SELECT COALESCE(MAX(sort_order),-1)+1 FROM category")[0][0]
+    repo._execute(f"INSERT INTO category (name,name_key,parent_id,sort_order) VALUES ({ph},{ph},{ph},{ph})",
+                  (name, match_key(name), parent_id, order))
+    return repo._execute(f"SELECT category_id FROM category WHERE name_key={ph}", (match_key(name),))[0][0]
+
+
+def add(repo, name, parent=None, position: int | None = None) -> None:
     name = _clean(name)
 
     def work():
-        names = budget.major_categories(repo)
-        if match_key(name) in map(match_key, names):
-            _fail("major category already exists")
-        repo._execute(f"INSERT INTO major_category (name) VALUES ({repo.ph})", (name,))
-        names.insert(len(names) if position is None else max(position - 1, 0), name)
-        _write_order(repo, names)
+        nodes = tree(repo)
+        if any(n["key"] == match_key(name) for n in nodes):
+            _fail("category already exists")
+        parent_id = _find(nodes, parent)["id"] if parent else None
+        _place(repo, insert(repo, name, parent_id), parent_id, position)
     _transaction(repo, work)
 
 
-def move_major(repo, name, position: int) -> None:
+def move(repo, name, parent=None, *, to_top: bool = False, position: int | None = None) -> None:
+    """Give a category (and its branches) another parent and/or position."""
     def work():
-        current = _major(repo, name)
-        names = [m for m in budget.major_categories(repo) if m != current]
-        names.insert(max(position - 1, 0), current)
-        _write_order(repo, names)
+        nodes = tree(repo)
+        node = _find(nodes, name)
+        parent_id = None if to_top else (_find(nodes, parent)["id"] if parent else node["parent_id"])
+        if parent_id in _subtree(nodes, node):
+            _fail("a category cannot be placed under itself or its own branch")
+        repo._execute(f"UPDATE category SET parent_id={repo.ph} WHERE category_id={repo.ph}", (parent_id, node["id"]))
+        _place(repo, node["id"], parent_id, position)
     _transaction(repo, work)
 
 
-def _replace_value(repo, table: str, old: str, new: str) -> None:
-    """Re-point stored category text (vendor master, rules) that names the old category."""
+def _retext(repo, old: str, new: str) -> None:
+    """Re-point everything that stores the old category name."""
     ph = repo.ph
-    for (value,) in repo._execute(f"SELECT DISTINCT category FROM {table}"):
-        if value is not None and match_key(value) == match_key(old):
-            repo._execute(f"UPDATE {table} SET category={ph} WHERE category={ph}", (new, value))
-
-
-def _repoint_pairs(repo, column: str, old: str, new: str) -> None:
-    """Move budget items from pairs naming 'old' (as major or minor) to the same pair under 'new'."""
-    ph = repo.ph
+    for table in ("vendor_master", "vendor_rule", "share_exclusion"):
+        for (value,) in repo._execute(f"SELECT DISTINCT category FROM {table}"):
+            if value is not None and match_key(value) == match_key(old):
+                repo._execute(f"UPDATE {table} SET category={ph} WHERE category={ph}", (new, value))
+    old_key, new_key = match_key(old), match_key(new)
+    if old_key != new_key:
+        for table, column in (("category_sharing", "category_key"), ("item_sharing", "major_key")):
+            for row in repo._execute(f"SELECT * FROM {table} WHERE {column}={ph}", (old_key,)):
+                names = ("category_key", "multiplier") if table == "category_sharing" else (
+                    "major_key", "item_key", "multiplier")
+                repo._execute(repo._ignore_insert(table, names), (new_key, *row[1:]))
+            repo._execute(f"DELETE FROM {table} WHERE {column}={ph}", (old_key,))
     for category_id, major, minor, parent, frequency, shared in repo._execute(
             "SELECT category_id,major_category,minor_category,parent_major_category,payment_frequency,"
             "shared_budget_minor FROM budget_category"):
-        if match_key(major if column == "major_category" else minor) != match_key(old):
+        target = tuple(new if match_key(v) == match_key(old) else v for v in (major, minor))
+        if target == (major, minor):
             continue
-        target = (new, minor) if column == "major_category" else (major, new)
         repo._execute(repo._ignore_insert(
             "budget_category", ("major_category", "minor_category", "parent_major_category",
                                 "payment_frequency", "shared_budget_minor")),
@@ -88,88 +130,41 @@ def _repoint_pairs(repo, column: str, old: str, new: str) -> None:
         repo._execute(f"DELETE FROM budget_category WHERE category_id={ph}", (category_id,))
 
 
-def _replace_everywhere(repo, old: str, new: str) -> None:
-    for table in ("vendor_master", "vendor_rule"):
-        _replace_value(repo, table, old, new)
-    for (value,) in repo._execute("SELECT category FROM share_exclusion"):
-        if match_key(value) == match_key(old):
-            repo._execute(f"DELETE FROM share_exclusion WHERE category={repo.ph}", (value,))
-            repo._execute(repo._ignore_insert("share_exclusion", ("category",)), (new,))
-
-
-def rename_major(repo, old, new) -> None:
+def rename(repo, old, new) -> None:
     new = _clean(new)
 
     def work():
-        current = _major(repo, old)
-        if match_key(new) != match_key(current) and match_key(new) in map(match_key, budget.major_categories(repo)):
-            _fail("a major category with that name already exists")
+        nodes = tree(repo)
+        node = _find(nodes, old)
+        if match_key(new) != node["key"] and any(n["key"] == match_key(new) for n in nodes):
+            _fail("a category with that name already exists")
         ph = repo.ph
-        repo._execute(f"UPDATE major_category SET name={ph} WHERE name={ph}", (new, current))
-        repo._execute(f"UPDATE category_map SET major_name={ph} WHERE major_name={ph}", (new, current))
-        if new != current:
-            _repoint_pairs(repo, "major_category", current, new)
-            _replace_everywhere(repo, current, new)
+        repo._execute(f"UPDATE category SET name={ph},name_key={ph} WHERE category_id={ph}",
+                      (new, match_key(new), node["id"]))
+        if new != node["name"]:
+            _retext(repo, node["name"], new)
     _transaction(repo, work)
 
 
-def delete_major(repo, name, move_to=None) -> None:
-    """Refused while items or minor categories use it, unless they are moved to another major."""
+def delete(repo, name, move_to=None) -> None:
+    """Refused while it has branches or items, unless they are moved to another category."""
     def work():
-        current = _major(repo, name)
         ph = repo.ph
-        used = (any(match_key(m) == match_key(current) for (m,) in
-                    repo._execute("SELECT major_category FROM budget_item"))
-                or repo._execute(f"SELECT 1 FROM category_map WHERE major_name={ph}", (current,)))
-        if used:
+        nodes = tree(repo)
+        node = _find(nodes, name)
+        children = [n for n in nodes if n["parent_id"] == node["id"]]
+        used = any(node["key"] in (match_key(a), match_key(b)) for a, b in
+                   repo._execute("SELECT major_category,minor_category FROM budget_item"))
+        if children or used:
             if move_to is None:
-                _fail("category is in use: give a category to move its items to")
-            target = _major(repo, move_to)
-            if target == current:
-                _fail("cannot move a category into itself")
-            repo._execute(f"UPDATE category_map SET major_name={ph} WHERE major_name={ph}", (target, current))
-            _repoint_pairs(repo, "major_category", current, target)
-            _replace_everywhere(repo, current, target)
-        repo._execute(f"DELETE FROM major_category WHERE name={ph}", (current,))
-    _transaction(repo, work)
-
-
-def add_minor(repo, name, major) -> None:
-    name = _clean(name)
-
-    def work():
-        parent = _major(repo, major)
-        if repo._execute(f"SELECT 1 FROM category_map WHERE minor_key={repo.ph}", (match_key(name),)):
-            _fail("minor category already exists")
-        repo._execute("INSERT INTO category_map (minor_key,minor_name,major_name) "
-                      f"VALUES ({repo.ph},{repo.ph},{repo.ph})", (match_key(name), name, parent))
-        repo._execute(repo._ignore_insert("budget_category", ("major_category", "minor_category")), (parent, name))
-    _transaction(repo, work)
-
-
-def update_minor(repo, name, new_name=None, major=None) -> None:
-    """Rename a minor category and/or move it under another major."""
-    def work():
-        key, current, parent = _minor(repo, name)
-        renamed = _clean(new_name) if new_name is not None else current
-        target = _major(repo, major) if major is not None else parent
-        ph = repo.ph
-        if match_key(renamed) != key and repo._execute(
-                f"SELECT 1 FROM category_map WHERE minor_key={ph}", (match_key(renamed),)):
-            _fail("a minor category with that name already exists")
-        repo._execute(f"UPDATE category_map SET minor_key={ph},minor_name={ph},major_name={ph} WHERE minor_key={ph}",
-                      (match_key(renamed), renamed, target, key))
-        if renamed != current:
-            _repoint_pairs(repo, "minor_category", current, renamed)
-            if match_key(current) not in map(match_key, budget.major_categories(repo)):
-                _replace_everywhere(repo, current, renamed)
-    _transaction(repo, work)
-
-
-def delete_minor(repo, name) -> None:
-    def work():
-        key, current, _ = _minor(repo, name)
-        if any(match_key(m) == key for (m,) in repo._execute("SELECT minor_category FROM budget_item")):
-            _fail("budget items use this minor category")
-        repo._execute(f"DELETE FROM category_map WHERE minor_key={repo.ph}", (key,))
+                _fail("category is in use: give a category to move its contents to")
+            target = _find(nodes, move_to)
+            if target["id"] in _subtree(nodes, node):
+                _fail("cannot move contents into the branch being deleted")
+            for child in children:
+                repo._execute(f"UPDATE category SET parent_id={ph} WHERE category_id={ph}",
+                              (target["id"], child["id"]))
+            _retext(repo, node["name"], target["name"])
+        repo._execute(f"DELETE FROM category WHERE category_id={ph}", (node["id"],))
+        repo._execute(f"DELETE FROM category_sharing WHERE category_key={ph}", (node["key"],))
     _transaction(repo, work)

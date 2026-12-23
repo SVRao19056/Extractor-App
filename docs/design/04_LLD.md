@@ -779,3 +779,14 @@ Deviations from sections 1 to 10 (each one is a review target):
 | 11 | With the shipped EUR-only profile, setting `currency = "USD"` fails earlier with `E-CFG-PROFILE-MISMATCH`; `E-CURRENCY-MISMATCH` occurs when the **file** says another currency than the setting (see SRS AC-04) | Both checks exist; which fires first depends on the profile |
 | 12 | `PT-PHONE` also matches company tax numbers that begin with 9, because they look like mobile numbers (RISK-18) | Redacting a real phone number is judged worse than redacting a company number |
 | 13 | Repository layout (2026-11-29): code in `application/`, SQL migrations in `database/migrations/<dialect>/` found through the repository-relative path or `BSE_MIGRATIONS_DIR`, not packaged inside `bse` | Separate application and database folders (P-010) |
+
+## Addendum: reporting and budget modules
+| Module | Responsibility |
+|---|---|
+| `categories` | Category tree and its CRUD. |
+| `budget` | Budget import, per-item sharing, totals by tree. |
+| `mapping` | Keyword rules, vendor master, unmatched round trip. |
+| `summary` | Rolling summary as data, independent of the spreadsheet. |
+| `period_sheet`, `report_workbook` | Render the data into the workbook. |
+
+Tables and calculation rules: [categorisation_and_budget.md](categorisation_and_budget.md). Migrations: `0006`-`0011`.

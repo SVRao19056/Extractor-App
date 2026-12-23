@@ -28,9 +28,13 @@ Generated summary values are materialized in Python from database data rather th
 
 The rolling summary uses two subcolumns per category: current-period amount and cumulative year-to-date budget remaining. The itemised monthly budget is listed below the table (row 11 or later) with item description and monthly amounts in euros and dollars.
 
-Category columns come only from the `major_category` table; minor categories roll up through `category_map`. Load both, with the budget items of each yearly plan, using `python3 -m bse budget import <budget workbook>` (replaces them). Tables are found by column headings. Only inputs are stored; monthly, yearly, daily, dollar, percentage and shared figures are computed. Dollars = euros x the plan's mean USD-per-EUR rate, rounded up per item. `report generate --plan <name>` selects a plan. `bse mapping exclude <category>` leaves a category out of the shared total.
+Category columns come only from the `category` table; minor categories roll up through their parents. Load both, with the budget items of each yearly plan, using `python3 -m bse budget import <budget workbook>` (replaces them). Tables are found by column headings. Only inputs are stored; monthly, yearly, daily, dollar, percentage and shared figures are computed. Dollars = euros x the plan's mean USD-per-EUR rate, rounded up per item. `report generate --plan <name>` selects a plan. `bse mapping exclude <category>` leaves a category out of the shared total.
 
-Categories are maintained with `python3 -m bse category list|major|minor ...` (add, rename or update, move, delete); run `report generate` afterwards to refresh the spreadsheet. `budget import` refuses to overwrite existing categories without `--replace`. For a UI, call `bse.categories` (CRUD) and `bse.summary.rolling_summary` (table data); the workbook writer only renders that data.
+Categories form one tree in the `category` table (parent reference, any depth). Maintain it with `python3 -m bse category list|add|rename|move|delete`; run `report generate` afterwards. The monthly budget shows one row per category, totalled from its items and branches; roots are the report columns. `budget import` refuses to overwrite existing categories without `--replace`. For a UI, call `bse.categories` and `bse.summary.rolling_summary`; the workbook writer only renders that data.
+
+Keyword rules (`bse rule list|set|delete`) override the vendor master. Shared budgets come from per-category defaults and per-item settings (`bse share list|item|category`). Design: `docs/design/categorisation_and_budget.md`.
+
+The period tab is headed with the dates of the selected transactions, and `report generate` stops if none are loaded. In the monthly budget, open a major category with its `+` button to see the categories below it.
 
 ## Quick start (development, SQLite)
 ```bash

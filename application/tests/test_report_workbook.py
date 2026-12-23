@@ -24,9 +24,12 @@ class ReportWorkbookTests(unittest.TestCase):
             database = env.db
             connection = sqlite3.connect(database)
             connection.executescript(
-                "INSERT INTO major_category (name, sort_order) VALUES ('Grocery', 0);"
+                "INSERT INTO category (name, name_key, sort_order) VALUES ('Grocery', 'grocery', 0);"
                 "INSERT INTO budget_category (major_category, minor_category, shared_budget_minor)"
                 " VALUES ('Grocery', 'Food', 40000);"
+                "INSERT INTO budget_item (description,major_category,minor_category,payment_frequency,"
+                "amount_per_frequency_minor,currency_code) VALUES ('Shop','Grocery','Food','Monthly',20000,'EUR');"
+                "INSERT INTO category_sharing (category_key, multiplier) VALUES ('grocery', 2);"
                 "INSERT INTO vendor_rule (line_no, pattern, category) VALUES (0, 'CONTINENTE', 'Grocery');")
             connection.execute(
                 "INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
@@ -51,7 +54,7 @@ class ReportWorkbookTests(unittest.TestCase):
             self.assertNotIn("Budgeted", [c.value for c in rolling[4]])
             self.assertEqual("Total till date", rolling["A6"].value)
             self.assertEqual("Monthly budget", rolling["A11"].value)
-            self.assertEqual("Budget (shared budget)", rolling["B13"].value)
+            self.assertEqual("Grocery", rolling["A13"].value)
             self.assertEqual(400, rolling["F13"].value)
             self.assertEqual(12.34, rolling["B5"].value)
             self.assertAlmostEqual(387.66, rolling["C5"].value)

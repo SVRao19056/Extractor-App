@@ -39,3 +39,5 @@ All diagrams are Mermaid text blocks so they can be diffed and read by agents. E
 ## Handling rules for this documentation
 - Contains **no personal data and no real statement values**. The template workbook is referenced by name only.
 - Examples use invented values.
+
+See also [Categorisation and budget design](categorisation_and_budget.md).

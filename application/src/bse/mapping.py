@@ -153,20 +153,49 @@ def lookup(repo) -> dict:
     return found
 
 
+def rules(repo) -> list[tuple]:
+    return repo._execute("SELECT pattern,vendor_name,category FROM vendor_rule ORDER BY line_no")
+
+
 def resolver(repo):
-    """f(description) -> (vendor, category): the master first, then the keyword rules."""
+    """f(description) -> (vendor, category).
+
+    The first keyword rule contained in the description wins over the master, which is the fallback.
+    """
     master = lookup(repo)
-    rules = repo._execute("SELECT pattern,vendor_name,category FROM vendor_rule ORDER BY line_no")
+    keyword_rules = [(match_key(p), v, c) for p, v, c in rules(repo)]
 
     def resolve(description):
         vendor, category = master.get(match_key(description), (None, None))
-        if not (vendor and category):
-            text = match_key(description)
-            for pattern, rule_vendor, rule_category in rules:
-                if match_key(pattern) in text:
-                    return vendor or rule_vendor, category or rule_category
+        text = match_key(description)
+        for pattern, rule_vendor, rule_category in keyword_rules:
+            if pattern in text:
+                return rule_vendor or vendor, rule_category or category
         return vendor, category
     return resolve
+
+
+def set_rule(repo, pattern, vendor, category) -> None:
+    """Add a keyword rule, or change the one with the same keyword (its order is kept)."""
+    pattern, vendor, category = (str(v or "").strip() for v in (pattern, vendor, category))
+    if not (pattern and vendor and category):
+        raise BseError("E-BUDGET-CATEGORY", "a rule needs a keyword, a merchant and a category")
+    ph = repo.ph
+    existing = next((p for p, _, _ in rules(repo) if match_key(p) == match_key(pattern)), None)
+    if existing is not None:
+        repo._execute(f"UPDATE vendor_rule SET vendor_name={ph},category={ph} WHERE pattern={ph}",
+                      (vendor, category, existing))
+    else:
+        order = repo._execute("SELECT COALESCE(MAX(line_no),-1)+1 FROM vendor_rule")[0][0]
+        repo._execute(f"INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) VALUES ({ph},{ph},{ph},{ph})",
+                      (order, pattern, vendor, category))
+
+
+def delete_rule(repo, pattern) -> None:
+    existing = [p for p, _, _ in rules(repo) if match_key(p) == match_key(pattern)]
+    if not existing:
+        raise BseError("E-BUDGET-CATEGORY", "no rule with that keyword")
+    repo._execute(f"DELETE FROM vendor_rule WHERE pattern={repo.ph}", (existing[0],))
 
 
 def unmatched(repo, date_from: str, date_to: str) -> tuple[list[str], list[str]]:

@@ -273,3 +273,13 @@ flowchart LR
 
 ## 8. Open decisions
 See `06_flaw_and_security_register.md` section 4 (D-01 to D-06).
+
+## Addendum: categorisation and budget requirements
+Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
+
+- **CAT-R1** A description containing a keyword rule's phrase takes that rule's merchant and category, overriding the vendor master.
+- **CAT-R2** Categories form one tree of any depth; a parent's amount is the total of its branches.
+- **BUD-R1** Shared items are persisted individually; shared budget = sum of monthly amount x multiplier, computed when needed.
+- **REP-R1** The period heading and spend row follow the transactions selected for the report.
+- **REP-R2** The monthly budget shows major categories; lower levels are collapsed until opened.
+- **REP-R3** A report is not generated from a database without bank transactions.

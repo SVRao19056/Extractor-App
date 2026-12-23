@@ -1,0 +1,5 @@
+# P-038: Budget master tables, shared-budget rule, currency conversion, itemised budget
+
+_Recorded on 2026-12-23 from the chat. Condensed, not verbatim: names, amounts and file names that identify people or finances are generalised._
+
+> The monthly budget should take the Shared Budget value when one exists; when it is blank it should take the value in Monthly total. Health is zero in the app but not in the budget spreadsheet. The budget spreadsheet should be modelled in the app database using master tables, computing the monthly totals based on the payment frequency. What needs to be stored is the amount per frequency selected; all other columns can be generated. Note the currency of each column and the conversion rate, which is the mean of the conversion rate; evaluate whether the rate should be EUR/USD or USD/EUR. Move the monthly budget of all categories outside the existing table, from row 11 onwards, with item description and monthly amount columns, so the Budgeted column can be removed.

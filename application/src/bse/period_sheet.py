@@ -8,7 +8,6 @@ from openpyxl.styles import Alignment
 
 from . import mapping
 
-MONTHS = ("JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ")
 MONEY = "0.00"
 
 
@@ -16,8 +15,10 @@ def write_conversion_ranges(ws, repo, new_items: list[str]) -> None:
     for row in ws.iter_rows(min_row=2, max_col=7):
         for cell in row:
             cell.value = None
+    resolve = mapping.resolver(repo)
     for number, (description, vendor, category) in enumerate(mapping.master_rows(repo), start=2):
-        for col, value in enumerate((description, vendor, category, vendor, category), start=1):
+        # B and C show what applies (keyword rules first); D and E keep the master's own values.
+        for col, value in enumerate((description, *resolve(description), vendor, category), start=1):
             mapping.set_text(ws.cell(number, col), value)
     for number, value in enumerate(new_items or ["#N/A"], start=2):
         ws.cell(number, 6).value = value
@@ -42,24 +43,13 @@ def period_rows(repo, date_from: str, date_to: str) -> tuple[list, list]:
     return statement, adjustments
 
 
-def breakdown(statement: list, adjustments: list, budget: dict, expenses: list, major_of) -> list[dict]:
-    """One entry per month (first and last of the period). Adjustments count in the first month."""
-    months = sorted({r[0][:7] for r in statement})
-    if not months:
-        return []
-    groups = [[r for r in statement if r[0][:7] == months[0]] + list(adjustments)]
-    if len(months) > 1:
-        groups.append([r for r in statement if r[0][:7] > months[0]])
-    result = []
-    for month, rows in zip((months[0], months[-1]), groups):
-        spent = {c: round(sum(-r[5] for r in rows if r[5] < 0 and major_of(r[4]) == c) / 100, 2)
-                 for c in expenses}
-        remaining = {c: round(budget.get(mapping.match_key(c), 0) - spent[c], 2) for c in expenses}
-        result.append({"label": MONTHS[int(month[5:]) - 1] + ".", "spent": spent, "remaining": remaining})
-    return result
+def period_spend(statement: list, adjustments: list, expenses: list, major_of) -> dict:
+    """Spend per major category over the whole period, adjustments included."""
+    rows = [*statement, *adjustments]
+    return {c: round(sum(-r[5] for r in rows if r[5] < 0 and major_of(r[4]) == c) / 100, 2) for c in expenses}
 
 
-def write_period_sheet(ws, statement: list, adjustments: list, budget: dict, expenses: list, major_of,
+def write_period_sheet(ws, statement: list, adjustments: list, expenses: list, major_of,
                        excluded_categories: set) -> None:
     # Keep the hand-written notes below the old totals block, to move them under the new one.
     old_totals = next((r for r in range(9, ws.max_row + 1) if ws.cell(r, 1).value == "Totals"), None)
@@ -93,18 +83,19 @@ def write_period_sheet(ws, statement: list, adjustments: list, budget: dict, exp
     ws["G1"] = "Category Expense Breakdown"
     for row in range(4, 8):
         ws.cell(row, 6).value = None
-    for index, month in enumerate(breakdown(statement, adjustments, budget, expenses, major_of)):
-        top = 4 + index * 2
-        ws.cell(top, 6).value = f"{month['label']} Spent"
-        ws.cell(top + 1, 6).value = f"{month['label']}Budget Remaining"
-        for col, category in enumerate(expenses, start=7):
-            for row, values in ((top, month["spent"]), (top + 1, month["remaining"])):
-                if category in values:
-                    ws.cell(row, col).value = values[category]
-                    ws.cell(row, col).number_format = MONEY
+    # Heading and totals follow the transactions actually selected for this report.
+    title = period_title(statement[0][0], statement[-1][0])
+    ws["A1"] = f"Expenses for the Period {title}"
+    spent = period_spend(statement, adjustments, expenses, major_of)
+    ws.cell(4, 6).value = f"Expenses in the period ({title})"
+    ws.cell(4, 6).alignment = Alignment(vertical="center", wrap_text=True)
+    for col, category in enumerate(expenses, start=7):
+        ws.cell(4, col).value = spent[category]
+        ws.cell(4, col).number_format = MONEY
+    for row in range(5, 8):
+        for col in range(6, last + 1):
+            ws.cell(row, col).value = None
 
-    for col in range(11, max(ws.max_column, 10 + len(expenses)) + 1):
-        ws.cell(8, col).value = None
     for col, category in enumerate(expenses, start=11):
         ws.cell(8, col)._style = copy(ws.cell(8, 10)._style)
         ws.cell(8, col).value = category

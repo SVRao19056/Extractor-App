@@ -128,6 +128,36 @@ No PII or raw statement values are recorded here.
 | 121 | 2026-12-19 | Copilot | File changed | Added shared-budget migration/CLI maintenance, shared-value override in report budgets and a bordered Category Expense Breakdown sheet with wrapped Shared / Budget headings. | P-035, P-036 |
 | 122 | 2026-12-19 | User | Prompt received | Correct rolling-summary defect annotations: monthly budget row placement/N/A patterns, income category N/A patterns and total-till-date cumulative budget. | P-035 |
 | 123 | 2026-12-19 | Copilot | File changed | Moved monthly budgets to Budgeted subcolumns, marked non-applicable cells N/A, marked income monthly-budget entries N/A and corrected total-till-date cumulative budget values. | P-035 |
+| 124 | 2026-12-22 | User | Prompt received | Vendor/category master, unmatched round trip, transaction table, category breakdown. | P-037 |
+| 125 | 2026-12-22 | Claude | File changed | Migration 0006; vendor master seeded from a workbook; unmatched workbook round trip through the inbox; transaction table; breakdown section. Sandbox commit: `70b2e4a`. | P-037 |
+| 126 | 2026-12-22 | User | Prompt received | Budget master tables, shared-budget rule, currency conversion, itemised budget. | P-038 |
+| 127 | 2026-12-22 | Claude | File changed | Migration 0007; budget lookup tables; shared-or-monthly rule; currency conversion (dollars = euros x USD per EUR); Budgeted column removed. Sandbox commit: `8ff14b3`. | P-038 |
+| 128 | 2026-12-22 | User | Prompt received | Breakdown columns from the major category master. | P-039 |
+| 129 | 2026-12-22 | Claude | File changed | Migration 0008; breakdown columns ordered from the major category master. Sandbox commit: `f7db129`. | P-039 |
+| 130 | 2026-12-22 | User | Prompt received | Minor-to-major rollup, Income Deposited, instructions for a VS Code model. | P-040 |
+| 131 | 2026-12-22 | Claude | File changed | Migration 0009; minor-to-major rollup; income kept apart from expense columns; `scripts/bse_local.py`; install instructions delivered outside the repository. Sandbox commit: `77953b5`. | P-040 |
+| 132 | 2026-12-23 | User | Prompt received | Categories from the budget workbook; no computed values persisted. | P-041 |
+| 133 | 2026-12-23 | Claude | File changed | Migration 0010; category masters and yearly plans imported from a budget workbook; computed totals and vendor/category no longer stored. Sandbox commit: `a9f29b5`. | P-041 |
+| 134 | 2026-12-23 | User | Prompt received | Data-driven summary and category CRUD, ready for a UI. | P-042 |
+| 135 | 2026-12-23 | Claude | File changed | Category create/rename/move/delete; `summary.py` returns report data independently of the spreadsheet. Sandbox commit: `4a5fe09`. | P-042 |
+| 136 | 2026-12-23 | User | Prompt received | Categories as a tree of any depth. | P-043 |
+| 137 | 2026-12-23 | Claude | File changed | Migration 0011; single self-referencing `category` table; totals computed up the tree (delivered together with P-045). Sandbox commit: `cdd792b`. | P-043 |
+| 138 | 2026-12-23 | User | Prompt received | Describe logic for keyword rules and shared items before implementation. | P-044 |
+| 139 | 2026-12-23 | Claude | Decision | Logic described and assumptions listed; no code changed. | P-044 |
+| 140 | 2026-12-23 | User | Prompt received | Implement keyword rules and shared items; update design docs. | P-045 |
+| 141 | 2026-12-23 | Claude | File changed | Keyword rules override the vendor master; per-item and per-category sharing; design document and SRS/LLD/index addenda. Sandbox commit: `cdd792b, fc0aa52`. | P-045 |
+| 142 | 2026-12-23 | User | Prompt received | Missing month and zero totals; majors only with collapsible minors. | P-046 |
+| 143 | 2026-12-23 | Claude | File changed | Lower categories shown as collapsed row groups; `report generate` stops when the database has no bank transactions. Sandbox commit: `102933d`. | P-046 |
+| 144 | 2026-12-23 | User | Prompt received | Dynamic period heading and single spend row. | P-047 |
+| 145 | 2026-12-23 | Claude | File changed | Period heading follows the selected transactions; one spend row for the whole period. Sandbox commit: `cd7a35d`. | P-047 |
+| 146 | 2026-12-23 | Claude | Decision | Unanswered assumptions adopted: all items of a category count once unless marked shared; amount per frequency is authoritative over a typed monthly figure; one further category treated as shared by default. | P-044, P-045 |
+| 147 | 2026-12-23 | Claude | Finding | Source budget workbook: some total formulas omit trailing rows, and one typed monthly figure disagrees with its amount per frequency. The application computes from the amounts. | P-041 |
+| 148 | 2026-12-23 | Claude | Open decision | Some transaction categories have no parent in the category tree and are listed as spend outside major categories. | P-040, P-045 |
+| 149 | 2026-12-23 | Claude | Open decision | Totals follow the category tree, so some items count under a different major category than in the budget workbook. | P-043, P-045 |
+| 150 | 2026-12-23 | Claude | Open decision | Not every workbook tab has a table (computed tabs, income/savings cells); tab names, column headings and older seed migrations still tie code to the workbook layout. | P-041 |
+| 151 | 2026-12-23 | User | Prompt received | Create the audit log for all changes to date and update documentation. | P-048 |
+| 152 | 2026-12-23 | Claude | File changed | Added P-037 to P-048 and these rows; updated the categorisation design (worked example without real amounts, report behaviour), SRS addendum, flaw register and README. | P-048 |
+| 153 | 2026-12-23 | Claude | Verification | Linux sandbox: 157 tests passed. Coverage 84%, below the configured 95% target. Not run on Windows or PostgreSQL. Commit hashes are from the sandbox clone; nothing was pushed from it, and the state of the user's repository was not verified. | P-048 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

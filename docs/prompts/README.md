@@ -42,3 +42,15 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-034 | 34_promote_changes.md | Promote the completed working changes |
 | P-035 | 35_monthly_transaction_budget_report.md | Change requirements for a Google Sheets/Google Drive monthly transaction budget report based on the attached workbook sample |
 | P-036 | 36_budget_maintenance.md | Maintain budget items and income using persisted categories; support add/change/delete |
+| P-037 | 37_vendor_master_and_transaction_table.md | Vendor/category master, unmatched round trip, transaction table, category breakdown |
+| P-038 | 38_budget_model_and_shared_budget.md | Budget master tables, shared-budget rule, currency conversion, itemised budget |
+| P-039 | 39_breakdown_columns_from_master.md | Breakdown columns from the major category master |
+| P-040 | 40_rollup_income_and_instructions.md | Minor-to-major rollup, Income Deposited, instructions for a VS Code model |
+| P-041 | 41_categories_from_budget_workbook.md | Categories from the budget workbook; no computed values persisted |
+| P-042 | 42_dynamic_summary_and_crud.md | Data-driven summary and category CRUD, ready for a UI |
+| P-043 | 43_category_tree.md | Categories as a tree of any depth |
+| P-044 | 44_rules_and_shared_items_logic.md | Describe logic for keyword rules and shared items before implementation |
+| P-045 | 45_implement_rules_and_sharing.md | Implement keyword rules and shared items; update design docs |
+| P-046 | 46_report_defects_and_collapsed_budget.md | Missing month and zero totals; majors only with collapsible minors |
+| P-047 | 47_period_heading.md | Dynamic period heading and single spend row |
+| P-048 | 48_audit_log_and_docs.md | Audit log for all changes to date; update documentation |

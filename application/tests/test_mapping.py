@@ -110,10 +110,11 @@ class MappingTests(unittest.TestCase):
     def test_period_tab_and_category_breakdown(self):
         report, _ = self.report("first")
         ws = report["Dec 2 to Dec 2"]
-        self.assertEqual("DEZ. Spent", ws["F4"].value)
+        self.assertEqual("Expenses for the Period Dec 2 to Dec 2", ws["A1"].value)
+        self.assertEqual("Expenses in the period (Dec 2 to Dec 2)", ws["F4"].value)
         self.assertEqual(["Health", "Grocery", None], [ws.cell(3, c).value for c in range(7, 10)])
         self.assertEqual(15.0, ws["H4"].value)       # 10.00 statement + 5.00 adjustment
-        self.assertEqual(385.0, ws["H5"].value)      # shared budget 400 - 15
+        self.assertEqual([None] * 30, [ws.cell(r, c).value for r in (5, 6, 7) for c in range(6, 16)])
         self.assertEqual("LIDL", ws["D9"].value)
         totals = next(r for r in range(9, 30) if ws.cell(r, 1).value == "Totals")
         self.assertEqual(17.5, ws.cell(totals, 9).value)
@@ -131,6 +132,19 @@ class MappingTests(unittest.TestCase):
         major_of = budget.rollup(self.repo)
         self.assertEqual("Health", major_of("Health insurance"))
         self.assertIsNone(major_of("Unknown Group"))
+
+    def test_keyword_rule_overrides_the_master(self):
+        mapping.set_rule(self.repo, "lidl", "Lidl PT", "Restaurant")
+        self.assertEqual(("Lidl PT", "Restaurant"), mapping.resolver(self.repo)("COMPRA LIDL"))
+        conversion = self.report("first")[0]["Conversion Ranges"]
+        self.assertEqual(["Lidl PT", "Restaurant", "LIDL", "Grocery"],
+                         [conversion.cell(2, c).value for c in range(2, 6)])
+        mapping.delete_rule(self.repo, "LIDL")
+        self.assertEqual(("LIDL", "Grocery"), mapping.resolver(self.repo)("COMPRA LIDL"))
+
+    def test_keyword_rule_matches_unknown_description(self):
+        mapping.set_rule(self.repo, "new shop", "Shop", "Grocery")
+        self.assertNotIn("COMPRA   NEW SHOP", mapping.unmatched(self.repo, "2026-12-01", "2026-12-02")[1])
 
     def test_formula_like_description_is_written_as_text(self):
         wb = openpyxl.Workbook()

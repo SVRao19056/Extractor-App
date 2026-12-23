@@ -45,36 +45,65 @@ def normalize_category(value) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
-def _write_budget_items(ws, top, categories, budget_items, rate) -> None:
-    """Itemised monthly budget below the rolling table."""
-    def line(row, first, second, euros, bold=False):
-        values = ((1, first), (2, second), (6, euros),
-                  (7, euros * rate if rate and isinstance(euros, (int, float)) else None))
-        for column, value in values:
+def _write_budget_tree(ws, top: int, nodes: list[dict]) -> None:
+    """Major categories with their totals; lower levels are collapsed row groups (an accordion).
+
+    The [+]/[-] buttons beside the major category rows open and close them.
+    """
+    ws.sheet_properties.outlinePr.summaryBelow = False  # the button sits on the parent row
+    parents = {node["parent_id"] for node in nodes}
+    ws.cell(top, 1).value = "Monthly budget"
+    ws.cell(top, 1).font = Font(bold=True, size=12)
+    headings = ("Category", "Monthly Total (€)", "Monthly Budget (€)", "Monthly Budget ($)")
+    columns = (1, 4, 6, 8)  # each spans two table columns after the first
+
+    def line(row, values, bold=False, depth=0):
+        for position, (column, value) in enumerate(zip(columns, values)):
             cell = ws.cell(row, column)
             mapping.set_text(cell, value)
             cell.font = Font(bold=bold)
-        ws.merge_cells(start_row=row, start_column=2, end_row=row, end_column=5)
-        if not isinstance(euros, str):
-            ws.cell(row, 6).number_format = EURO
-            ws.cell(row, 7).number_format = DOLLAR
+            if isinstance(value, (int, float)):
+                cell.number_format = DOLLAR if position == 3 else EURO
+            ws.merge_cells(start_row=row, start_column=column, end_row=row,
+                           end_column=column + (2 if column == 1 else 1))
+        ws.cell(row, 1).alignment = openpyxl.styles.Alignment(indent=depth * 2)
 
-    ws.cell(top, 1).value = "Monthly budget"
-    ws.cell(top, 1).font = Font(bold=True, size=12)
-    line(top + 1, "Major Category", "Item Description", "Monthly Amt (€)", True)
-    ws.cell(top + 1, 7).value = "Monthly Amt ($)"
+    line(top + 1, headings, True)
     row = top + 2
-    total = 0.0
-    for category in categories:
-        for major, description, monthly in budget_items:
-            if mapping.match_key(major) == mapping.match_key(category["major"]):
-                line(row, category["major"], description, monthly)
-                row += 1
-        source = "shared budget" if category["shared"] else "monthly total"
-        line(row, category["major"], f"Budget ({source})", category["budget"], True)
-        total += category["budget"]
+    for node in nodes:
+        line(row, (node["name"], node["monthly"], node["budget"], node["budget_dollars"]),
+             not node["depth"], node["depth"])
+        dimension = ws.row_dimensions[row]
+        if node["depth"]:
+            dimension.outlineLevel = min(node["depth"], 7)
+            dimension.hidden = True
+        if node["id"] in parents:
+            dimension.collapsed = True
         row += 1
-    line(row, "Total", "", total, True)
+    roots = [n for n in nodes if not n["depth"]]
+    line(row, ("Total", sum(n["monthly"] for n in roots), sum(n["budget"] for n in roots),
+               None if any(n["budget_dollars"] is None for n in roots)
+               else sum(n["budget_dollars"] for n in roots)), True)
+
+
+def _write_categories(ws, nodes: list[dict]) -> None:
+    """The Categories tab, regenerated from the tree: majors, then each category with its parent."""
+    for merged in list(ws.merged_cells.ranges):
+        ws.unmerge_cells(str(merged))
+    ws.delete_rows(1, ws.max_row)
+    ws.append(["Major Category", "Minor Category", "Parent Major Category"])
+    names = {node["id"]: node["name"] for node in nodes}
+    majors = [node["name"] for node in nodes if not node["depth"]]
+    children = [(node["name"], names[node["parent_id"]]) for node in nodes if node["depth"]]
+    for index in range(max(len(majors), len(children))):
+        values = (majors[index] if index < len(majors) else None,
+                  *(children[index] if index < len(children) else (None, None)))
+        for column, value in enumerate(values, start=1):
+            mapping.set_text(ws.cell(index + 2, column), value)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for column in "ABC":
+        ws.column_dimensions[column].width = 28
 
 
 def _write_breakdown(ws, categories) -> None:
@@ -135,6 +164,7 @@ def _write_rolling(ws, data: dict) -> None:
     for merged in list(ws.merged_cells.ranges):
         ws.unmerge_cells(str(merged))
     ws.delete_rows(1, ws.max_row)
+    ws.row_dimensions.clear()  # no grouping or hidden rows may survive from the template
     ws.conditional_formatting = ConditionalFormattingList()
     columns = data["columns"]
     last = 1 + 2 * len(columns)
@@ -179,7 +209,7 @@ def _write_rolling(ws, data: dict) -> None:
         row += 1
     values_row(row, "Total till date", data["totals"])
 
-    _write_budget_items(ws, max(11, row + 2), data["budgets"], data["budget_items"], data["rate"])
+    _write_budget_tree(ws, max(11, row + 2), data["budget_tree"])
     if data["unmapped"]:
         start = ws.max_row + 2
         ws.cell(start, 1).value = "Spend not in a Major Category"
@@ -193,7 +223,7 @@ def _write_rolling(ws, data: dict) -> None:
         ws.column_dimensions[get_column_letter(column)].width = 14
 
 
-def _write_database_tabs(wb, period_ws, database_path, budgets, date_from, date_to,
+def _write_database_tabs(wb, period_ws, database_path, date_from, date_to,
                          unmatched_path) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
     repo = SqliteRepository(str(database_path))
@@ -216,7 +246,6 @@ def _write_database_tabs(wb, period_ws, database_path, budgets, date_from, date_
         statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
         if period_ws is not None and statement:
             period_sheet.write_period_sheet(period_ws, statement, adjustments,
-                                            {mapping.match_key(k): v for k, v in budgets.items()},
                                             budget.major_categories(repo), budget.rollup(repo),
                                             {mapping.match_key(r[0]) for r in repo._execute(
                                                 "SELECT category FROM share_exclusion")})
@@ -247,6 +276,8 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
         repo.close()
     categories = data["budgets"]
     _write_rolling(wb["Rolling Income Expenditure"], data)
+    if "Categories" in wb.sheetnames:
+        _write_categories(wb["Categories"], data["budget_tree"])
 
     # Reports are materialized values: no spreadsheet formulas are required for
     # generated summaries or supporting-period views.
@@ -257,7 +288,6 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
                     cell.value = None
 
     keep_style = _write_database_tabs(wb, period_ws, database_path,
-                                      {r['major']: r['budget'] for r in categories},
                                       date_from, date_to, unmatched_path)
     apply_used_range_borders(wb, skip=keep_style)
     if "Category Expense Breakdown" not in wb.sheetnames:

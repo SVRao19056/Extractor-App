@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 
+from .categories import insert, major_categories, rollup, tree
 from .errors import BseError
 from .mapping import _open, _transaction, match_key
 
@@ -20,20 +21,6 @@ def _name(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def major_categories(repo) -> list[str]:
-    """The major category master, in its imported order."""
-    return [r[0] for r in repo._execute(
-        "SELECT name FROM major_category ORDER BY CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END,sort_order,name")]
-
-
-def rollup(repo):
-    """f(category) -> major category, or None. A major maps to itself, a minor to its parent."""
-    table = {match_key(name): name for name in major_categories(repo)}
-    for key, major in repo._execute("SELECT minor_key,major_name FROM category_map"):
-        table.setdefault(key, major)
-    return lambda category: table.get(match_key(category))
-
-
 def active_plan(repo, plan: str | None = None) -> tuple[str, float | None]:
     """(plan name, USD per EUR). The first imported plan unless one is named."""
     rows = repo._execute("SELECT plan,usd_per_eur FROM budget_plan ORDER BY sort_order")
@@ -45,34 +32,78 @@ def active_plan(repo, plan: str | None = None) -> tuple[str, float | None]:
     raise BseError("E-BUDGET-CATEGORY", "unknown budget plan")
 
 
-def items(repo, plan: str | None = None) -> list[tuple[str, str, float]]:
-    """(major category, description, monthly euros) for the plan and for items added by hand."""
+def _lines(repo, plan: str | None) -> list[tuple]:
+    """(category, description, monthly euros, major key) for the plan and hand-added items."""
     ph = repo.ph
     name, _ = active_plan(repo, plan)
-    return [(major, description, amount * periods / 12 / 100) for major, description, amount, periods in
-            repo._execute(
-                "SELECT i.major_category,i.description,i.amount_per_frequency_minor,f.periods_per_year "
-                "FROM budget_item i JOIN payment_frequency f ON f.name=i.payment_frequency "
+    known = {node["key"]: node["name"] for node in tree(repo)}
+    return [(known.get(match_key(minor)) or known.get(match_key(major)) or major, description,
+             amount * periods / 12 / 100, match_key(major))
+            for major, minor, description, amount, periods in repo._execute(
+                "SELECT i.major_category,i.minor_category,i.description,i.amount_per_frequency_minor,"
+                "f.periods_per_year FROM budget_item i JOIN payment_frequency f ON f.name=i.payment_frequency "
                 f"WHERE i.active=1 AND i.plan IN ('',{ph}) ORDER BY i.budget_item_id", (name,))]
 
 
-def category_budgets(repo, plan: str | None = None) -> list[dict]:
-    """Per major category: monthly total, dollars, shared value and the budget that applies."""
+def items(repo, plan: str | None = None) -> list[tuple[str, str, float]]:
+    return [line[:3] for line in _lines(repo, plan)]
+
+
+def _multipliers(repo, nodes: list[dict]):
+    """f(category, major key, description) -> the item's own setting, else the nearest category default."""
+    defaults = dict(repo._execute("SELECT category_key,multiplier FROM category_sharing"))
+    own = {(major, item): value for major, item, value in repo._execute(
+        "SELECT major_key,item_key,multiplier FROM item_sharing") if value is not None}
+    by_id = {node["id"]: node for node in nodes}
+    by_key = {node["key"]: node for node in nodes}
+
+    def multiplier(category, major_key, description):
+        if (major_key, match_key(description)) in own:
+            return own[(major_key, match_key(description))]
+        node = by_key.get(match_key(category))
+        while node:
+            if node["key"] in defaults:
+                return defaults[node["key"]]
+            node = by_id.get(node["parent_id"])
+        return 1
+    return multiplier
+
+
+def budget_tree(repo, plan: str | None = None) -> list[dict]:
+    """Every category with amounts totalled from its own items and all its branches.
+
+    'shared' sums each item times its multiplier (None when nothing is shared); it is never stored.
+    'budget' is the shared value when there is one, otherwise the monthly total.
+    """
     _, rate = active_plan(repo, plan)
-    lines = items(repo, plan)
-    result = []
-    for major, multiplier in [(m, repo._execute(
-            f"SELECT shared_multiplier FROM major_category WHERE name={repo.ph}", (m,))[0][0])
-            for m in major_categories(repo)]:
-        own = [monthly for item_major, _, monthly in lines if match_key(item_major) == match_key(major)]
-        monthly = sum(own)
-        fixed = sum(value for name, value in repo._execute(
-            "SELECT major_category,shared_budget_minor FROM budget_category")
-            if value and match_key(name) == match_key(major)) / 100
-        shared = fixed or (round(monthly * multiplier, 2) if multiplier else None)
-        result.append({"major": major, "monthly": monthly, "shared": shared, "budget": shared or monthly,
-                       "dollars": sum(dollars(m, rate) for m in own) if rate else None})
-    return result
+    nodes = tree(repo)
+    by_id = {node["id"]: node for node in nodes}
+    by_key = {node["key"]: node for node in nodes}
+    for node in nodes:
+        node.update(monthly=0.0, weighted=0.0, has_shared=False,
+                    dollars=0 if rate else None, budget_dollars=0 if rate else None)
+    multiplier = _multipliers(repo, nodes)
+    for category, description, monthly, major_key in _lines(repo, plan):
+        factor = multiplier(category, major_key, description)
+        node = by_key.get(match_key(category))
+        while node:
+            node["monthly"] += monthly
+            node["weighted"] += monthly * factor
+            node["has_shared"] = node["has_shared"] or factor > 1
+            if rate:
+                node["dollars"] += dollars(monthly, rate)
+                node["budget_dollars"] += dollars(monthly * factor, rate)
+            node = by_id.get(node["parent_id"])
+    for node in nodes:
+        node["shared"] = round(node["weighted"], 2) if node["has_shared"] else None
+        node["budget"] = node["shared"] or node["monthly"]
+    return nodes
+
+
+def category_budgets(repo, plan: str | None = None) -> list[dict]:
+    """The major (root) categories only."""
+    return [{"major": n["name"], **{k: n[k] for k in ("monthly", "shared", "budget", "dollars")}}
+            for n in budget_tree(repo, plan) if not n["depth"]]
 
 
 def dollars(euros: float, rate: float) -> int:
@@ -81,7 +112,11 @@ def dollars(euros: float, rate: float) -> int:
 
 
 def _add_masters(repo, description, major, minor) -> None:
-    repo._execute(repo._ignore_insert("major_category", ("name",)), (major,))
+    """Make sure the item's categories are in the tree (minor under major)."""
+    known = {node["key"]: node["id"] for node in tree(repo)}
+    parent = known.get(match_key(major)) or insert(repo, major)
+    if match_key(minor) not in known and match_key(minor) != match_key(major):
+        insert(repo, minor, parent)
     repo._execute(repo._ignore_insert("minor_category", ("name",)), (minor,))
     repo._execute(repo._ignore_insert("budget_item_master", ("description",)), (description,))
 
@@ -162,19 +197,27 @@ def import_workbook(repo, path, currency: str, replace: bool = False) -> dict:
                 raise BseError("E-BUDGET-CATEGORY", f"unknown category or frequency for item: {description}")
 
     def work():
-        for table in ("budget_item", "budget_plan", "supplement_item", "category_map", "major_category"):
+        for table in ("budget_item", "budget_plan", "supplement_item"):
             repo._execute(f"DELETE FROM {table}")
-        shared = plans[0]["shared"]
-        for order, major in enumerate(majors):
-            repo._execute(f"INSERT INTO major_category (name,sort_order,shared_multiplier) VALUES ({ph},{ph},{ph})",
-                          (major, order, shared.get(match_key(major))))
-        relations = {}
-        for _, minor, parent, frequency in categories:
-            if _name(minor) and match_key(parent) in by_key:
-                relations.setdefault(match_key(minor), (_name(minor), by_key[match_key(parent)], _name(frequency)))
-        for key, row in relations.items():
-            repo._execute("INSERT INTO category_map (minor_key,minor_name,major_name,payment_frequency) "
-                          f"VALUES ({ph},{ph},{ph},{ph})", (key, *row))
+        repo._execute("UPDATE category SET parent_id=NULL")
+        repo._execute("DELETE FROM category")
+        ids = {}
+        for major in majors:
+            ids[match_key(major)] = insert(repo, major)
+        # Each (child, parent) row is one edge; a parent may itself be a child, to any depth.
+        edges = {}
+        for _, child, parent, _ in categories:
+            if _name(child) and _name(parent) and match_key(child) != match_key(parent):
+                edges.setdefault(match_key(child), (_name(child), match_key(parent)))
+        while True:
+            ready = [(k, v) for k, v in edges.items() if k not in ids and v[1] in ids]
+            if not ready:
+                break
+            for key, (name, parent_key) in ready:
+                ids[key] = insert(repo, name, ids[parent_key])
+        orphans = [name for key, (name, _) in edges.items() if key not in ids]
+        if orphans:
+            raise BseError("E-BUDGET-CATEGORY", f"parent category not found for: {', '.join(orphans)}")
         for order, plan in enumerate(plans):
             repo._execute(f"INSERT INTO budget_plan (plan,sort_order,usd_per_eur) VALUES ({ph},{ph},{ph})",
                           (plan["name"], order, plan["rate"]))
@@ -192,6 +235,56 @@ def import_workbook(repo, path, currency: str, replace: bool = False) -> dict:
                 repo._execute(
                     "INSERT INTO supplement_item (plan,line_no,name,tablet_count,total_cost,daily_dosage) "
                     f"VALUES ({ph},{ph},{ph},{ph},{ph},{ph})", (plan["name"], number, *row))
+        # Sharing settings are the user's: add what is new and never overwrite.
+        for key, multiplier in plans[0]["shared"].items():
+            repo._execute(repo._ignore_insert("category_sharing", ("category_key", "multiplier")), (key, multiplier))
+        for plan in plans:
+            for description, major, *_ in plan["items"]:
+                repo._execute(repo._ignore_insert("item_sharing", ("major_key", "item_key")),
+                              (match_key(major), match_key(description)))
     _transaction(repo, work)
+    for item in orphaned_sharing(repo):
+        print(f"sharing setting has no matching budget item: {item}")
     return {"major": len(majors), "plans": len(plans), "items": sum(len(p["items"]) for p in plans),
             "supplements": sum(len(p["supplements"]) for p in plans)}
+
+
+def orphaned_sharing(repo) -> list[str]:
+    """Item settings whose item is no longer in the budget (for example after a rename)."""
+    current = {(match_key(a), match_key(b)) for a, b in repo._execute(
+        "SELECT major_category,description FROM budget_item")}
+    return [f"{major} / {item}" for major, item in repo._execute(
+        "SELECT major_key,item_key FROM item_sharing WHERE multiplier IS NOT NULL")
+        if (major, item) not in current]
+
+
+def share_item(repo, major, description, multiplier: float | None) -> None:
+    """Set one item's multiplier; None makes it follow its category again."""
+    if multiplier is not None and multiplier < 1:
+        raise BseError("E-BUDGET-AMOUNT", "multiplier must be 1 or more")
+    key = (match_key(major), match_key(description))
+    if not any((match_key(a), match_key(b)) == key for a, b in repo._execute(
+            "SELECT major_category,description FROM budget_item")):
+        raise BseError("E-BUDGET-CATEGORY", "no budget item with that major category and description")
+    repo._execute(repo._ignore_insert("item_sharing", ("major_key", "item_key")), key)
+    repo._execute(f"UPDATE item_sharing SET multiplier={repo.ph} WHERE major_key={repo.ph} AND item_key={repo.ph}",
+                  (multiplier, *key))
+
+
+def share_category(repo, name, multiplier: float | None) -> None:
+    """Set or (None) remove a category's default multiplier."""
+    if multiplier is not None and multiplier < 1:
+        raise BseError("E-BUDGET-AMOUNT", "multiplier must be 1 or more")
+    if match_key(name) not in {node["key"] for node in tree(repo)}:
+        raise BseError("E-BUDGET-CATEGORY", "unknown category")
+    repo._execute(f"DELETE FROM category_sharing WHERE category_key={repo.ph}", (match_key(name),))
+    if multiplier is not None:
+        repo._execute(f"INSERT INTO category_sharing (category_key,multiplier) VALUES ({repo.ph},{repo.ph})",
+                      (match_key(name), multiplier))
+
+
+def sharing_rows(repo, plan: str | None = None) -> list[tuple[str, str, float, float]]:
+    """(category, item, monthly euros, effective multiplier)."""
+    multiplier = _multipliers(repo, tree(repo))
+    return [(category, description, monthly, multiplier(category, major, description))
+            for category, description, monthly, major in _lines(repo, plan)]

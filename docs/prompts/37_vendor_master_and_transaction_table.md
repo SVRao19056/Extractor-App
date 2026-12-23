@@ -1,0 +1,5 @@
+# P-037: Vendor/category master, unmatched round trip, transaction table, category breakdown
+
+_Recorded on 2026-12-23 from the chat. Condensed, not verbatim: names, amounts and file names that identify people or finances are generalised._
+
+> Read the repository and change files to file the spreadsheet generated (attached). The manual version which the application needs to replicate is the manual expense workbook. The app needs to create a seed table or "master" table to map previous transactions (description in statement) to a vendor and category. Any unmatched items should be flagged by app and communicated with a unmatched spreadsheet. Once the user corrects the entries the user drops it into a watcher inbox sub folder "Unmatched Items" which then updates the master. A subsequent rerun should appear as the Conversion Ranges tab of the manual workbook. The app should then update the transaction table in the database which models the period tab, using the master table to populate the vendor and Category fields, and generate the Category Expense Breakdown section. Write the unit tests and promote back to forked branch if possible.
