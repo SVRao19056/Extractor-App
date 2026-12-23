@@ -9,6 +9,8 @@ import openpyxl
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from helpers import Env
+
 from bse.report_workbook import create_report
 
 
@@ -16,23 +18,19 @@ class ReportWorkbookTests(unittest.TestCase):
     def test_generated_summary_is_materialized_and_bordered(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            database = root / "report.sqlite3"
+            env = Env()
+            self.addCleanup(env.cleanup)
+            env.migrate()
+            database = env.db
             connection = sqlite3.connect(database)
             connection.executescript(
-                "CREATE TABLE statement_transaction (movement_date TEXT, description TEXT, amount_minor INTEGER);"
-                "CREATE TABLE budget_item (major_category TEXT, amount_per_frequency_minor INTEGER,"
-                "payment_frequency TEXT, active INTEGER);"
-                "CREATE TABLE budget_category (major_category TEXT, shared_budget_minor INTEGER);"
-            )
+                "INSERT INTO major_category (name, sort_order) VALUES ('Grocery', 0);"
+                "INSERT INTO budget_category (major_category, minor_category, shared_budget_minor)"
+                " VALUES ('Grocery', 'Food', 40000);"
+                "INSERT INTO vendor_rule (line_no, pattern, category) VALUES (0, 'CONTINENTE', 'Grocery');")
             connection.execute(
-                "INSERT INTO statement_transaction VALUES (?, ?, ?)",
-                ("2026-12-01", "COMPRA CONTINENTE", -1234))
-            connection.execute(
-                "INSERT INTO budget_item VALUES (?, ?, ?, ?)",
-                ("Grocery", 20000, "Monthly", 1))
-            connection.execute(
-                "INSERT INTO budget_category VALUES (?, ?)",
-                ("Grocery", 40000))
+                "INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
+                "amount_minor,ledger_balance_minor,row_fingerprint) VALUES ('s',1,'2026-12-01','2026-12-01','COMPRA CONTINENTE',-1234,0,'f')")
             connection.commit()
             connection.close()
 
@@ -49,21 +47,15 @@ class ReportWorkbookTests(unittest.TestCase):
             rolling = generated["Rolling Income Expenditure"]
             self.assertEqual("Current month (Dec)", rolling["A5"].value)
             self.assertEqual("Current", rolling["B4"].value)
-            self.assertEqual("Budgeted", rolling["C4"].value)
-            self.assertEqual("YTD", rolling["D4"].value)
-            self.assertEqual("Tax", rolling["T3"].value)
-            self.assertEqual("Satin Expense", rolling["W3"].value)
-            self.assertEqual("US Related", rolling["Z3"].value)
-            self.assertEqual("Entertainment", rolling["AC3"].value)
-            self.assertEqual("center", rolling["B3"].alignment.horizontal)
-            self.assertIsNone(rolling["A16"].value)
-            budget_row = 6
-            self.assertEqual("N/A", rolling["N6"].value)
-            self.assertEqual(400, rolling["O6"].value)
-            self.assertEqual("N/A", rolling["P6"].value)
-            self.assertEqual(12.34, rolling["N5"].value)
-            self.assertAlmostEqual(387.66, rolling["O5"].value)
-            self.assertEqual("C6EFCE", rolling["O5"].fill.fgColor.rgb[-6:])
+            self.assertEqual("YTD", rolling["C4"].value)
+            self.assertNotIn("Budgeted", [c.value for c in rolling[4]])
+            self.assertEqual("Total till date", rolling["A6"].value)
+            self.assertEqual("Monthly budget", rolling["A11"].value)
+            self.assertEqual("Budget (shared budget)", rolling["B13"].value)
+            self.assertEqual(400, rolling["F13"].value)
+            self.assertEqual(12.34, rolling["B5"].value)
+            self.assertAlmostEqual(387.66, rolling["C5"].value)
+            self.assertEqual("C6EFCE", rolling["C5"].fill.fgColor.rgb[-6:])
             formula_count = sum(
                 cell.data_type == "f"
                 for sheet in generated

@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import time
+import uuid
 from pathlib import Path
 
 from .context import SourceContext
 from .errors import BseError
+from .mapping import UNMATCHED_FOLDER, build_scanner, import_corrections
+from .persistence import open_repository
 from .pipeline import RunResult, _move_private, _quarantine, run_extract
 from .settings import Settings
 
@@ -54,6 +57,26 @@ def _route(path: Path, result: RunResult, processed: Path, errors: Path, duplica
         raise BseError("E-FILE-ROUTE", "unable to route terminal input file") from None
 
 
+def apply_corrections(settings: Settings, ctx: SourceContext, path: Path, processed: Path, errors: Path,
+                      *, environ=None) -> bool:
+    """Apply one corrected unmatched-items workbook and file it away."""
+    repo = open_repository(settings.database, environ)
+    run_id = str(uuid.uuid4())
+    try:
+        repo.check_schema()
+        counts = import_corrections(repo, path, build_scanner(settings, ctx, environ))
+    except BseError as exc:
+        print(f"status=REJECTED code={exc.code}")
+        _quarantine(path, errors, run_id, exc.code)
+        return False
+    finally:
+        repo.close()
+    print(f"status=COMPLETED updated={counts['updated']} skipped={counts['skipped']}")
+    name = f"{path.name}.processed"
+    _move_private(path, processed, f"{name}.{run_id}" if (processed / name).exists() else name)
+    return True
+
+
 def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_seconds: int | None = None) -> None:
     poll = settings.watcher["poll_seconds"] if poll_seconds is None else poll_seconds
     if not isinstance(poll, int) or isinstance(poll, bool) or not 1 <= poll <= 3600:
@@ -61,6 +84,8 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+        corrections = inbox / UNMATCHED_FOLDER
+        corrections.mkdir(mode=0o700, exist_ok=True)
     except OSError:
         raise BseError("E-FILE-ACCESS", "unable to prepare inbox") from None
     print(f"watcher started poll_seconds={poll} stable_scans=2")
@@ -69,7 +94,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     while True:
         present: set[Path] = set()
         try:
-            entries = tuple(inbox.iterdir())
+            entries = tuple(inbox.iterdir()) + tuple(corrections.iterdir())
         except OSError:
             raise BseError("E-FILE-ACCESS", "unable to scan inbox") from None
 
@@ -90,6 +115,9 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 continue
 
             signatures.pop(path, None)
+            if path.parent == corrections:
+                apply_corrections(settings, ctx, path, processed, errors, environ=environ)
+                continue
             result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ)
             print(result.summary())
             _route(path, result, processed, errors, duplicate)

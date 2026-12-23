@@ -24,17 +24,13 @@ To generate a database-backed workbook from a compatible statement template:
 python3 -m bse report generate --template /path/to/template.xlsx
 ```
 
-Generated summary values are materialized in Python from database data rather than spreadsheet formulas. Generated reports remove legacy annotation blocks and apply thin dark-grey borders across each tab's used range.
+Generated summary values are materialized in Python from database data rather than spreadsheet formulas. Generated reports apply thin dark-grey borders across each tab's used range, except `Conversion Ranges`, which keeps the template's styling.
 
-The rolling summary uses three subcolumns per category: current-period expense, budget minus current expense, and cumulative year-to-date budget remaining. Variance cells are populated from database values and statically colored green for a remaining budget/excess and red for a deficit; no Excel formulas calculate these values.
+The rolling summary uses two subcolumns per category: current-period amount and cumulative year-to-date budget remaining. The itemised monthly budget is listed below the table (row 11 or later) with item description and monthly amounts in euros and dollars.
 
-Income categories with no budget (for example Lucy Deposit and Satin Deposit) use only Current and YTD columns. Expense totals include debit transactions only, income totals include matching credit transactions only, and currency formatting is applied to the summary's numeric cells.
+Category columns come only from the `major_category` table; minor categories roll up through `category_map`. Load both, with the budget items of each yearly plan, using `python3 -m bse budget import <budget workbook>` (replaces them). Tables are found by column headings. Only inputs are stored; monthly, yearly, daily, dollar, percentage and shared figures are computed. Dollars = euros x the plan's mean USD-per-EUR rate, rounded up per item. `report generate --plan <name>` selects a plan. `bse mapping exclude <category>` leaves a category out of the shared total.
 
-The rolling first tab includes Tax, Satin Expense, US Related and Entertainment with the same database-backed subcolumn and variance behavior as other expense categories. Rolling widths follow the attached sample layout.
-
-Shared-budget values are persisted per major/minor category in `budget_category.shared_budget_minor`. The report's `Category Expense Breakdown` sheet stores the shared value in a wrapped `Shared / Budget` column, and a non-zero shared value overrides item-derived monthly budget when calculating the rolling income/expenditure report.
-
-Monthly-budget rows show the monthly budget in the `Budgeted` subcolumn and `N/A` in the other subcolumns. Income categories show `N/A` in the monthly-budget row. Total-till-date expense rows show total expense, cumulative budget and cumulative budget remaining in their three subcolumns.
+Categories are maintained with `python3 -m bse category list|major|minor ...` (add, rename or update, move, delete); run `report generate` afterwards to refresh the spreadsheet. `budget import` refuses to overwrite existing categories without `--replace`. For a UI, call `bse.categories` (CRUD) and `bse.summary.rolling_summary` (table data); the workbook writer only renders that data.
 
 ## Quick start (development, SQLite)
 ```bash
@@ -117,3 +113,14 @@ python -m bse.identity_devserver
 Open `http://127.0.0.1:8765/`. It uses in-memory users and synthetic loopback geolocation, provides
 registration and read-only profile confirmation, and supports TOTP sign-in for development testing.
 It is not persistent, not an executable production UI, and must not be exposed outside loopback.
+
+## Vendor/category master and transaction table
+```bash
+python3 -m bse db migrate
+python3 -m bse mapping seed "manual workbook.xlsx"      # once: Conversion Ranges, budgets, adjustments
+python3 -m bse report generate --template "manual workbook.xlsx" --from 2026-11-24 --to 2026-12-06
+```
+Descriptions missing a vendor or category are written to `<report>-unmatched.xlsx`. Fill it in and drop it into
+`<inbox>/Unmatched Items/` (with `bse watch` running), or run `bse mapping import <file>`; then generate again.
+Seeding again **replaces** the master, discarding corrections made since. Without `--from/--to` the period of the
+latest loaded statement is used.

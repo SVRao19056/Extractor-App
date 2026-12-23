@@ -16,8 +16,11 @@ from pathlib import Path
 
 from . import __version__, logs
 from .audit import AuditLogger, current_actor
+from . import categories
+from .budget import _add_masters, import_workbook
 from .context import build_context
 from .errors import BseError
+from .mapping import build_scanner, import_corrections, seed_from_workbook
 from .persistence import open_repository
 from .pipeline import run_extract
 from .privacy.rules import builtin_rules, region_rules, user_rules
@@ -200,8 +203,15 @@ def cmd_report_generate(args) -> int:
         database = Path(settings.database["path"]).expanduser()
         directory = Path(settings.reports["directory"]) / settings.reports["folder"]
         target = next_report_path(directory, date.today())
-        create_report(database, template, target)
+        for value in (args.date_from, args.date_to):
+            if value:
+                date.fromisoformat(value)
+        unmatched = target.with_name(f"{target.stem}-unmatched.xlsx")
+        unmatched.unlink(missing_ok=True)
+        create_report(database, template, target, args.date_from, args.date_to, unmatched, args.plan)
         print(f"report generated: {target}")
+        if unmatched.exists():
+            print(f"unmatched items: {unmatched}")
         return 0
     except BseError as exc:
         _report(exc)
@@ -209,6 +219,95 @@ def cmd_report_generate(args) -> int:
     except (OSError, ValueError) as exc:
         print(f"status=FAILED code=E-FILE-FORMAT detail={type(exc).__name__}", file=sys.stderr)
         return 3
+
+
+def cmd_mapping(args) -> int:
+    try:
+        settings, ctx, repo = _budget_context(args)
+        try:
+            scanner = build_scanner(settings, ctx)
+            action = seed_from_workbook if args.sub == "seed" else import_corrections
+            counts = action(repo, Path(args.file).expanduser(), scanner)
+            print(" ".join(f"{k}={v}" for k, v in counts.items()))
+            return 0
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
+def cmd_exclude(args) -> int:
+    try:
+        _, _, repo = _budget_context(args)
+        try:
+            repo._execute(repo._ignore_insert("share_exclusion", ("category",)), (args.category,))
+            print("excluded from the shared total")
+            return 0
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
+def cmd_category(args) -> int:
+    try:
+        _, _, repo = _budget_context(args)
+        try:
+            action, level = args.category_action, getattr(args, "level", None)
+            if action == "list":
+                for row in categories.list_categories(repo):
+                    print(f"{row['major']}: {', '.join(row['minors'])}")
+                return 0
+            if level == "major":
+                if action == "add":
+                    categories.add_major(repo, args.name, args.position)
+                elif action == "rename":
+                    categories.rename_major(repo, args.name, args.to)
+                elif action == "move":
+                    categories.move_major(repo, args.name, args.position)
+                else:
+                    categories.delete_major(repo, args.name, args.move_to)
+            elif action == "add":
+                categories.add_minor(repo, args.name, args.major)
+            elif action == "update":
+                categories.update_minor(repo, args.name, args.to, args.major)
+            else:
+                categories.delete_minor(repo, args.name)
+            print("done: run 'report generate' to refresh the spreadsheet")
+            return 0
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
+def _add_category_commands(sub, common) -> None:
+    root = sub.add_parser("category", help="create, read, update and delete categories")
+    levels = root.add_subparsers(dest="level", required=True)
+    listing = levels.add_parser("list", parents=[common])
+    listing.set_defaults(fn=cmd_category, category_action="list")
+    for level, actions in (("major", ("add", "rename", "move", "delete")), ("minor", ("add", "update", "delete"))):
+        group = levels.add_parser(level).add_subparsers(dest="category_action", required=True)
+        for action in actions:
+            parser = group.add_parser(action, parents=[common])
+            parser.add_argument("name")
+            parser.set_defaults(fn=cmd_category)
+            if action == "rename":
+                parser.add_argument("--to", required=True)
+            if action == "update":
+                parser.add_argument("--to")
+                parser.add_argument("--major")
+            if level == "minor" and action == "add":
+                parser.add_argument("--major", required=True)
+            if action == "move":
+                parser.add_argument("--position", type=int, required=True)
+            if level == "major" and action == "add":
+                parser.add_argument("--position", type=int)
+            if level == "major" and action == "delete":
+                parser.add_argument("--move-to")
 
 
 def _budget_context(args):
@@ -248,6 +347,10 @@ def cmd_budget(args) -> int:
             action = args.budget_action
             kind = args.budget_kind
             ph = repo.ph
+            if kind == "import":
+                counts = import_workbook(repo, Path(args.file).expanduser(), ctx.currency.code, args.replace)
+                print(" ".join(f"{k}={v}" for k, v in counts.items()))
+                return 0
             if kind == "categories" and action == "list":
                 rows = repo._execute(
                     "SELECT major_category, minor_category, parent_major_category, payment_frequency, "
@@ -283,6 +386,7 @@ def cmd_budget(args) -> int:
                         f"INSERT INTO budget_item (description,major_category,minor_category,payment_frequency,"
                         f"amount_per_frequency_minor,currency_code) VALUES ({ph},{ph},{ph},{ph},{ph},{ph})",
                         (args.description, args.major, args.minor, args.frequency, amount, ctx.currency.code))
+                    _add_masters(repo, args.description, args.major, args.minor)
                     print("budget item added")
                     return 0
                 if action == "delete":
@@ -413,7 +517,24 @@ def main(argv: list[str] | None = None) -> int:
 
     report_generate = report_actions.add_parser("generate", parents=[common])
     report_generate.add_argument("--template", required=True)
+    report_generate.add_argument("--from", dest="date_from", help="period start YYYY-MM-DD")
+    report_generate.add_argument("--plan", help="budget plan (tab name); default is the first imported")
+    report_generate.add_argument("--to", dest="date_to", help="period end YYYY-MM-DD")
     report_generate.set_defaults(fn=cmd_report_generate)
+
+    maps = sub.add_parser("mapping", help="maintain the vendor/category master table")
+    map_actions = maps.add_subparsers(dest="sub", required=True)
+    for name, text in (("seed", "load the master from the manual workbook"),
+                       ("import", "apply a corrected unmatched items workbook")):
+        action = map_actions.add_parser(name, parents=[common], help=text)
+        action.add_argument("file")
+        action.set_defaults(fn=cmd_mapping)
+
+    exclude = map_actions.add_parser("exclude", parents=[common], help="leave a category out of the shared total")
+    exclude.add_argument("category")
+    exclude.set_defaults(fn=cmd_exclude)
+
+    _add_category_commands(sub, common)
 
     budget = sub.add_parser("budget", parents=[common], help="maintain personal budget items, income and categories")
     budget_common = budget.add_subparsers(dest="budget_kind", required=True)
@@ -426,6 +547,11 @@ def main(argv: list[str] | None = None) -> int:
     category_change.add_argument("--minor", required=True)
     category_change.add_argument("--shared-budget", required=True)
     category_change.set_defaults(fn=cmd_budget)
+
+    budget_import = budget_common.add_parser("import", help="replace categories and budget items from a workbook")
+    budget_import.add_argument("file")
+    budget_import.add_argument("--replace", action="store_true", help="discard category and item edits")
+    budget_import.set_defaults(fn=cmd_budget, budget_action="import")
 
     for kind in ("item", "income"):
         kind_parser = budget_common.add_parser(kind)
