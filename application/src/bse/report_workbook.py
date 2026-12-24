@@ -231,14 +231,18 @@ def _report_range(repo, date_from, date_to) -> tuple[str, str, str, str]:
     if not (date_from and date_to):
         latest = repo._execute(
             "SELECT s.period_from, s.period_to FROM statement s JOIN extract_run r ON r.run_id=s.run_id "
-            "ORDER BY s.period_to DESC, r.started_at DESC LIMIT 1")
+            f"WHERE s.period_from<={repo.ph} ORDER BY s.period_to DESC, r.started_at DESC LIMIT 1",
+            (date_to or "9999-12-31",))
         if latest:
-            date_from, date_to = date_from or latest[0][0], date_to or latest[0][1]
+            date_from = date_from or latest[0][0]
+            date_to = date_to or (latest[0][1] if latest[0][1] >= date_from else "9999-12-31")
     date_from, date_to = date_from or "0000-01-01", date_to or "9999-12-31"
     first, last = repo._execute(
         f"SELECT MIN(movement_date), MAX(movement_date) FROM statement_transaction "
         f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}", (date_from, date_to))[0]
     shown_from, shown_to = entered_from or first, entered_to or last
+    if bool(entered_from) != bool(entered_to) and not first:
+        raise BseError("E-CFG-NOT-ALLOWED", "no transactions for that date: give both --from and --to")
     if shown_from and shown_to and shown_from > shown_to:
         raise BseError("E-CFG-NOT-ALLOWED", "report start date is after the end date")
     return date_from, date_to, shown_from, shown_to
@@ -344,9 +348,6 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     else:
         breakdown = wb["Category Expense Breakdown"]
     breakdown.sheet_view.showGridLines = False
-    breakdown["A1"] = "Category Expense Breakdown"
-    breakdown.merge_cells("A1:H1")
-    breakdown["A1"].font = Font(bold=True, size=14)
     _write_breakdown(breakdown, categories)
     border_all(breakdown)
     titled = [wb["Rolling Income Expenditure"], breakdown, original]

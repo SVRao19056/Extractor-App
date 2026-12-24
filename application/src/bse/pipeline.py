@@ -88,7 +88,8 @@ def _find_period(rows: list, profile, locale) -> tuple[str, str]:
 
 def _error_name(path: Path, period_from: str, period_to: str, run_id: str) -> str:
     dates = f"{period_from}_to_{period_to}" if period_from and period_to else "unknown-dates"
-    return f"{path.stem}_{dates}_{run_id}{path.suffix}.error"
+    stem = path.stem.encode("utf-8")[:80].decode("utf-8", "ignore")  # leave room within file-system name limits
+    return f"{stem}_{dates}_{run_id}{path.suffix}.error"
 
 
 def _quarantine(path: Path, qdir: Path, run_id: str, code: str, period_from: str = "", period_to: str = "") -> None:
