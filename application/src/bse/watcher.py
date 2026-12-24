@@ -5,6 +5,7 @@ import time
 import uuid
 from pathlib import Path
 
+from .bank import resolve_bank
 from .context import SourceContext
 from .errors import BseError
 from .mapping import UNMATCHED_FOLDER, build_scanner, import_corrections
@@ -78,10 +79,12 @@ def apply_corrections(settings: Settings, ctx: SourceContext, path: Path, proces
     return True
 
 
-def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_seconds: int | None = None) -> None:
+def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_seconds: int | None = None,
+                bank: str | None = None) -> None:
     poll = settings.watcher["poll_seconds"] if poll_seconds is None else poll_seconds
     if not isinstance(poll, int) or isinstance(poll, bool) or not 1 <= poll <= 3600:
         raise BseError("E-CFG-NOT-ALLOWED", "watcher poll interval must be from 1 to 3600 seconds")
+    resolve_bank(settings.banks, bank)  # stop at start-up, before any file is touched
     inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -119,7 +122,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
             if path.parent == corrections:
                 apply_corrections(settings, ctx, path, processed, errors, environ=environ)
                 continue
-            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ)
+            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=bank)
             print(result.summary())
             _route(path, result, processed, errors, duplicate)
 

@@ -81,8 +81,8 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(("LIDL", "Grocery"), resolve("COMPRA LIDL"))
         self.assertEqual((None, None), resolve("COMPRA   NEW SHOP"))
         wb, unmatched = self.report("first")
-        self.assertEqual("COMPRA   NEW SHOP", wb["Conversion Ranges"]["F2"].value)
-        self.assertEqual("Adjustments", wb["Conversion Ranges"]["G2"].value)
+        self.assertEqual("COMPRA   NEW SHOP", wb["Conversion Ranges"]["F3"].value)
+        self.assertEqual("Adjustments", wb["Conversion Ranges"]["G3"].value)
         items = openpyxl.load_workbook(unmatched).active
         self.assertEqual("COMPRA   NEW SHOP", items["A2"].value)
 
@@ -103,15 +103,15 @@ class MappingTests(unittest.TestCase):
         report, again = self.report("second")
         conversion = report["Conversion Ranges"]
         self.assertFalse(again.exists())
-        self.assertEqual("#N/A", conversion["F2"].value)
+        self.assertEqual("#N/A", conversion["F3"].value)
         self.assertEqual(["COMPRA   NEW SHOP", "Shop", "Restaurant", "Shop", "Restaurant"],
-                         [conversion.cell(4, c).value for c in range(1, 6)])
+                         [conversion.cell(5, c).value for c in range(1, 6)])
 
     def test_period_tab_and_category_breakdown(self):
         report, _ = self.report("first")
-        ws = report["Dec 2 to Dec 2"]
-        self.assertEqual("Expenses for the Period Dec 2 to Dec 2", ws["A1"].value)
-        self.assertEqual("Expenses in the period (Dec 2 to Dec 2)", ws["F4"].value)
+        ws = report["Dec 1 to Dec 2"]
+        self.assertEqual("Expenses for the Period: 1 Dec 2026 to 2 Dec 2026", ws["A1"].value)
+        self.assertEqual("Expenses in the period (Dec 1 to Dec 2)", ws["F4"].value)
         self.assertEqual(["Health", "Grocery", None], [ws.cell(3, c).value for c in range(7, 10)])
         self.assertEqual(15.0, ws["H4"].value)       # 10.00 statement + 5.00 adjustment
         self.assertEqual([None] * 30, [ws.cell(r, c).value for r in (5, 6, 7) for c in range(6, 16)])
@@ -126,7 +126,7 @@ class MappingTests(unittest.TestCase):
         self.assertEqual([("TR-IPS-Lucy", 9000)], self.repo._execute(
             "SELECT description,amount_minor FROM income_deposited"))
         wb = self.report("first")[0]
-        self.assertEqual(90, wb["Income Deposited"]["D2"].value)
+        self.assertEqual(90, wb["Income Deposited"]["D3"].value)
 
     def test_minor_category_rolls_up_and_unknown_does_not(self):
         major_of = budget.rollup(self.repo)
@@ -138,7 +138,7 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(("Lidl PT", "Restaurant"), mapping.resolver(self.repo)("COMPRA LIDL"))
         conversion = self.report("first")[0]["Conversion Ranges"]
         self.assertEqual(["Lidl PT", "Restaurant", "LIDL", "Grocery"],
-                         [conversion.cell(2, c).value for c in range(2, 6)])
+                         [conversion.cell(3, c).value for c in range(2, 6)])
         mapping.delete_rule(self.repo, "LIDL")
         self.assertEqual(("LIDL", "Grocery"), mapping.resolver(self.repo)("COMPRA LIDL"))
 

@@ -9,7 +9,8 @@ from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from . import budget, mapping, period_sheet, summary
+from . import budget, headings, mapping, period_sheet, summary
+from .errors import BseError
 from .persistence.sqlite import SqliteRepository
 
 
@@ -223,55 +224,97 @@ def _write_rolling(ws, data: dict) -> None:
         ws.column_dimensions[get_column_letter(column)].width = 14
 
 
-def _write_database_tabs(wb, period_ws, database_path, date_from, date_to,
+def _report_range(repo, date_from, date_to) -> tuple[str, str, str, str]:
+    """(select from, select to, shown from, shown to). Entered dates are the source of truth;
+    without them the latest statement is selected and its first and last transaction are shown."""
+    entered_from, entered_to = date_from, date_to
+    if not (date_from and date_to):
+        latest = repo._execute(
+            "SELECT s.period_from, s.period_to FROM statement s JOIN extract_run r ON r.run_id=s.run_id "
+            "ORDER BY s.period_to DESC, r.started_at DESC LIMIT 1")
+        if latest:
+            date_from, date_to = date_from or latest[0][0], date_to or latest[0][1]
+    date_from, date_to = date_from or "0000-01-01", date_to or "9999-12-31"
+    first, last = repo._execute(
+        f"SELECT MIN(movement_date), MAX(movement_date) FROM statement_transaction "
+        f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}", (date_from, date_to))[0]
+    shown_from, shown_to = entered_from or first, entered_to or last
+    if shown_from and shown_to and shown_from > shown_to:
+        raise BseError("E-CFG-NOT-ALLOWED", "report start date is after the end date")
+    return date_from, date_to, shown_from, shown_to
+
+
+def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
+    """The transactions as stored, in place of the bank-named tab of the template."""
+    old = [ws for ws in wb.worksheets
+           if ws.title == "Original Transactions" or ws.title.casefold().startswith("montepio")]
+    position = wb.index(old[0]) if old else len(wb.worksheets)
+    for ws in old:
+        wb.remove(ws)
+    ws = wb.create_sheet("Original Transactions", position)
+    ws.append(["Original Transactions"])
+    ws.append(["Data Mov.", "Data Valor", "Description", "Amount (€)", "Balance (€)", "Source"])
+    rows = repo._execute(
+        "SELECT movement_date,value_date,description,amount_minor,ledger_balance_minor,source "
+        f"FROM statement_transaction WHERE movement_date BETWEEN {repo.ph} AND {repo.ph} "
+        "ORDER BY movement_date,transaction_id", (date_from, date_to))
+    for number, (day, value_day, description, amount, balance, source) in enumerate(rows, start=3):
+        values = (day, value_day, description, amount / 100, balance / 100,
+                  sources.get(source, "Unknown" if source else "Not set"))
+        for column, value in enumerate(values, start=1):
+            mapping.set_text(ws.cell(number, column), value)
+        for column in (4, 5):
+            ws.cell(number, column).number_format = EURO
+    for cell in ws[2]:
+        cell.font = Font(bold=True)
+    for column, width in zip("ABCDEF", (14, 14, 48, 14, 14, 18)):
+        ws.column_dimensions[column].width = width
+    return ws
+
+
+def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, shown_to,
                          unmatched_path) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
-    repo = SqliteRepository(str(database_path))
-    repo.connect()
-    try:
-        if not mapping.master_rows(repo):
-            return ()
-        if not (date_from and date_to):  # default: the most recently loaded statement
-            latest = repo._execute(
-                "SELECT s.period_from, s.period_to FROM statement s JOIN extract_run r ON r.run_id=s.run_id "
-                "ORDER BY s.period_to DESC, r.started_at DESC LIMIT 1")
-            if latest:
-                date_from, date_to = date_from or latest[0][0], date_to or latest[0][1]
-        date_from, date_to = date_from or "0000-01-01", date_to or "9999-12-31"
-        new, incomplete = mapping.unmatched(repo, date_from, date_to)
-        keep = []
-        if "Conversion Ranges" in wb.sheetnames:
-            period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo, new)
-            keep.append("Conversion Ranges")
-        statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
-        if period_ws is not None and statement:
-            period_sheet.write_period_sheet(period_ws, statement, adjustments,
-                                            budget.major_categories(repo), budget.rollup(repo),
-                                            {mapping.match_key(r[0]) for r in repo._execute(
-                                                "SELECT category FROM share_exclusion")})
-            period_ws.title = period_sheet.period_title(statement[0][0], statement[-1][0])
-        _write_income(wb, repo, date_to)
-        if unmatched_path and incomplete:
-            mapping.write_unmatched(repo, incomplete, Path(unmatched_path))
-        return tuple(keep)
-    finally:
-        repo.close()
+    if not mapping.master_rows(repo):
+        return ()
+    new, incomplete = mapping.unmatched(repo, date_from, date_to)
+    keep = []
+    if "Conversion Ranges" in wb.sheetnames:
+        period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo, new)
+        keep.append("Conversion Ranges")
+    statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
+    if period_ws is not None and shown_from and shown_to:
+        title = period_sheet.period_title(shown_from, shown_to)
+        period_sheet.write_period_sheet(period_ws, statement, adjustments,
+                                        budget.major_categories(repo), budget.rollup(repo),
+                                        {mapping.match_key(r[0]) for r in repo._execute(
+                                            "SELECT category FROM share_exclusion")}, title)
+        period_ws.title = title
+    _write_income(wb, repo, date_to)
+    if unmatched_path and incomplete:
+        mapping.write_unmatched(repo, incomplete, Path(unmatched_path))
+    return tuple(keep)
 
 
 def create_report(database_path: str | Path, template_path: str | Path, output_path: str | Path,
                   date_from: str | None = None, date_to: str | None = None,
-                  unmatched_path: str | Path | None = None, plan: str | None = None) -> Path:
+                  unmatched_path: str | Path | None = None, plan: str | None = None,
+                  sources: dict | None = None) -> Path:
     template_path = Path(template_path)
     output_path = Path(output_path)
     wb = openpyxl.load_workbook(template_path)
     period_ws = mapping.find_period_sheet(wb)  # before formulas are cleared
     if "Budget Link" in wb.sheetnames:
         del wb["Budget Link"]
+    for ws in wb.worksheets:
+        if ws.title != "Category Expense Breakdown":
+            headings.remove_added(ws)
 
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
-        data = summary.rolling_summary(repo, plan)
+        date_from, date_to, shown_from, shown_to = _report_range(repo, date_from, date_to)
+        data = summary.rolling_summary(repo, plan, shown_to)
     finally:
         repo.close()
     categories = data["budgets"]
@@ -287,8 +330,14 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
                 if cell.data_type == "f" or (isinstance(cell.value, str) and cell.value.startswith("=")):
                     cell.value = None
 
-    keep_style = _write_database_tabs(wb, period_ws, database_path,
-                                      date_from, date_to, unmatched_path)
+    repo = SqliteRepository(str(database_path))
+    repo.connect()
+    try:
+        keep_style = _write_database_tabs(wb, period_ws, repo, date_from, date_to,
+                                          shown_from, shown_to, unmatched_path)
+        original = _write_original(wb, repo, date_from, date_to, sources or {})
+    finally:
+        repo.close()
     apply_used_range_borders(wb, skip=keep_style)
     if "Category Expense Breakdown" not in wb.sheetnames:
         breakdown = wb.create_sheet("Category Expense Breakdown")
@@ -300,6 +349,13 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     breakdown["A1"].font = Font(bold=True, size=14)
     _write_breakdown(breakdown, categories)
     border_all(breakdown)
+    titled = [wb["Rolling Income Expenditure"], breakdown, original]
+    if period_ws is not None:
+        titled.append(period_ws)
+    if shown_from and shown_to:  # no dates only when nothing is loaded and none were entered
+        period = period_sheet.heading_period(shown_from, shown_to)
+        for ws in wb.worksheets:
+            headings.write(ws, period, ws in titled)
     wb.calculation.fullCalcOnLoad = True
     wb.calculation.forceFullCalc = True
     wb.calculation.calcMode = "auto"

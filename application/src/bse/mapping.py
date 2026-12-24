@@ -9,6 +9,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.styles import Font
 
+from . import headings
 from .errors import BseError
 from .privacy.hasher import PiiHasher
 from .privacy.rules import builtin_rules, region_rules, user_rules
@@ -80,6 +81,7 @@ def seed_from_workbook(repo, path, scanner=None) -> dict:
     wb = _open(path)
     if "Conversion Ranges" not in wb.sheetnames:
         raise BseError("E-FILE-FORMAT", "workbook has no 'Conversion Ranges' tab")
+    headings.remove_added(wb["Conversion Ranges"])  # a generated report may be used as the source
     ph = repo.ph
     master, ignore = [], []
     for row in wb["Conversion Ranges"].iter_rows(min_row=2, max_col=7, values_only=True):

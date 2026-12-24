@@ -121,6 +121,8 @@ profile = "{profile}"
 [pii]
 {'action = "' + pii_action + '"' if pii_action else ''}
 rules_file = "{rules.as_posix()}"
+[banks]
+names = ["Montepio"]
 {'[limits]' if lim else ''}
 {lim}
 {extra_user}

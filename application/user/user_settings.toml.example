@@ -12,3 +12,6 @@ profile  = "pt_montepio_v1"  # layout profile; must list this region and currenc
 [pii]
 action     = "redact"                          # "redact" or "flag" (flag only where the environment allows)
 rules_file = "~/.config/bse/pii_rules.user.toml"
+
+[banks]
+names = ["Montepio"]         # banks whose statements you upload; match with: bse extract <file> --bank <name>

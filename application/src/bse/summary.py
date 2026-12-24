@@ -7,7 +7,7 @@ from . import budget, mapping
 from .errors import BseError
 
 
-def rolling_summary(repo, plan: str | None = None) -> dict:
+def rolling_summary(repo, plan: str | None = None, date_to: str | None = None) -> dict:
     """Columns follow the major category master at the moment of the call."""
     columns = budget.major_categories(repo)
     if not columns:
@@ -20,7 +20,8 @@ def rolling_summary(repo, plan: str | None = None) -> dict:
     spent = defaultdict(lambda: defaultdict(float))
     unmapped: dict[str, float] = defaultdict(float)
     for day, description, amount in repo._execute(
-            "SELECT movement_date,description,amount_minor FROM statement_transaction ORDER BY movement_date"):
+            f"SELECT movement_date,description,amount_minor FROM statement_transaction "
+            f"WHERE movement_date<={repo.ph} ORDER BY movement_date", (date_to or "9999-12-31",)):
         month = spent[str(day)[:7]]  # a month with income only still gets a row
         if amount >= 0:
             continue

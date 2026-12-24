@@ -19,7 +19,7 @@ STATEMENT_COLS = ("statement_id", "run_id", "region_code", "currency_code", "acc
                   "source_timezone", "ledger_balance_minor", "overdraft_limit_minor", "unavailable_balance_minor",
                   "reserved_balance_minor", "authorised_balance_minor", "available_balance_minor")
 TXN_COLS = ("statement_id", "row_no", "movement_date", "value_date", "description", "amount_minor",
-            "ledger_balance_minor", "pii_flag", "row_fingerprint")
+            "ledger_balance_minor", "pii_flag", "row_fingerprint", "source")
 FINDING_COLS = ("statement_id", "transaction_id", "field_name", "rule_id", "rule_source", "category",
                 "span_start", "span_end", "action", "token")
 AUDIT_COLS = ("event_ts", "run_id", "actor", "event_type", "detail_json", "prev_hash", "event_hash")
@@ -128,7 +128,7 @@ class Repository(ABC):
                          currency: str) -> list[tuple]:
         """Return transaction fields used for row-level duplicate matching."""
         return self._execute(
-            f"SELECT t.movement_date, t.value_date, t.description, t.amount_minor "
+            f"SELECT t.movement_date, t.value_date, t.description, t.amount_minor, t.source "
             f"FROM statement s JOIN statement_transaction t ON t.statement_id=s.statement_id "
             f"WHERE s.account_hash={self.ph} AND s.period_from={self.ph} AND s.period_to={self.ph} "
             f"AND s.currency_code={self.ph}",

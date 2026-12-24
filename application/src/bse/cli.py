@@ -15,6 +15,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import __version__, logs
+from .bank import resolve_bank, source_hash
+from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
 from . import budget as budget_model, categories, mapping
 from .persistence.sqlite import SqliteRepository
@@ -76,7 +78,7 @@ def cmd_extract(args) -> int:
         _report(exc)
         return exc.exit_code
     try:
-        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run)
+        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run, bank=getattr(args, "bank", None))
     except BseError as exc:
         _report(exc)
         return exc.exit_code
@@ -95,7 +97,7 @@ def cmd_watch(args) -> int:
             repo.check_schema()
         finally:
             repo.close()
-        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds)
+        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds, bank=getattr(args, "bank", None))
     except KeyboardInterrupt:
         print("watcher stopped")
         return 0
@@ -176,6 +178,42 @@ def cmd_db_migrate(args) -> int:
     return 0
 
 
+def cmd_db_backfill_source(args) -> int:
+    """Set the source on rows loaded before the column existed. Rows that have one are left alone."""
+    try:
+        settings = _load(args)
+        keys = load_keys()
+        name = resolve_bank(settings.banks, args.bank)
+        env = dict(os.environ)
+        cfg = dict(settings.database)
+        if cfg["driver"] == "postgres" and env.get("BSE_DB_MIGRATOR_USER"):
+            cfg["user"] = env["BSE_DB_MIGRATOR_USER"]
+            env["BSE_DB_PASSWORD"] = env.get("BSE_DB_MIGRATOR_PASSWORD", "")
+        repo = open_repository(cfg, env)
+        try:
+            repo.check_schema()
+            value = source_hash(PiiHasher(keys.hmac_key, keys.hmac_key_id), name)
+            count = repo._execute("SELECT COUNT(*) FROM statement_transaction WHERE source IS NULL")[0][0]
+            repo._execute(f"UPDATE statement_transaction SET source={repo.ph} WHERE source IS NULL", (value,))
+        finally:
+            repo.close()
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+    print(f"source set on {count} transactions")
+    return 0
+
+
+def _bank_names(settings) -> dict:
+    """hash -> configured name, so the report can show the bank. Empty when keys are not loaded."""
+    try:
+        keys = load_keys()
+    except BseError:
+        return {}
+    hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id)
+    return {source_hash(hasher, name): name for name in settings.banks}
+
+
 def cmd_report_place(args) -> int:
     try:
         settings = _load(args)
@@ -216,9 +254,9 @@ def cmd_report_generate(args) -> int:
         database = Path(settings.database["path"]).expanduser()
         directory = Path(settings.reports["directory"]) / settings.reports["folder"]
         target = next_report_path(directory, date.today())
-        for value in (args.date_from, args.date_to):
-            if value:
-                date.fromisoformat(value)
+        entered = [date.fromisoformat(v) for v in (args.date_from, args.date_to) if v]
+        if len(entered) == 2 and entered[0] > entered[1]:
+            raise BseError("E-CFG-NOT-ALLOWED", "--from is after --to")
         unmatched = target.with_name(f"{target.stem}-unmatched.xlsx")
         unmatched.unlink(missing_ok=True)
         count, first, last = statement_range(database)
@@ -227,7 +265,8 @@ def cmd_report_generate(args) -> int:
                   "with 'bse extract <file in inbox>'", file=sys.stderr)
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
-        create_report(database, template, target, args.date_from, args.date_to, unmatched, args.plan)
+        create_report(database, template, target, args.date_from, args.date_to, unmatched, args.plan,
+                      sources=_bank_names(settings))
         print(f"report generated: {target}")
         if unmatched.exists():
             print(f"unmatched items: {unmatched}")
@@ -546,10 +585,12 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("extract", parents=[common], help="extract one statement workbook from the inbox")
     e.add_argument("file")
     e.add_argument("--dry-run", action="store_true")
+    e.add_argument("--bank", help="bank the statement comes from, as named in user settings")
     e.set_defaults(fn=cmd_extract)
 
     w = sub.add_parser("watch", parents=[common], help="watch the inbox and process stable workbooks")
     w.add_argument("--poll-seconds", type=int, help="override watcher.poll_seconds for this run")
+    w.add_argument("--bank", help="bank of the statements dropped in the inbox")
     w.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("settings", help="inspect settings")
@@ -564,6 +605,9 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("db", help="database")
     dd = d.add_subparsers(dest="sub", required=True)
     dd.add_parser("migrate", parents=[common]).set_defaults(fn=cmd_db_migrate)
+    backfill = dd.add_parser("backfill-source", parents=[common])
+    backfill.add_argument("--bank", required=True)
+    backfill.set_defaults(fn=cmd_db_backfill_source)
 
     report = sub.add_parser("report", help="place generated reports")
     report_actions = report.add_subparsers(dest="sub", required=True)

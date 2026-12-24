@@ -50,7 +50,7 @@ def period_spend(statement: list, adjustments: list, expenses: list, major_of) -
 
 
 def write_period_sheet(ws, statement: list, adjustments: list, expenses: list, major_of,
-                       excluded_categories: set) -> None:
+                       excluded_categories: set, title: str) -> None:
     # Keep the hand-written notes below the old totals block, to move them under the new one.
     old_totals = next((r for r in range(9, ws.max_row + 1) if ws.cell(r, 1).value == "Totals"), None)
     notes = []
@@ -84,8 +84,7 @@ def write_period_sheet(ws, statement: list, adjustments: list, expenses: list, m
     for row in range(4, 8):
         ws.cell(row, 6).value = None
     # Heading and totals follow the transactions actually selected for this report.
-    title = period_title(statement[0][0], statement[-1][0])
-    ws["A1"] = f"Expenses for the Period {title}"
+    ws["A1"] = "Expenses for the Period"  # the report adds the dates to every heading
     spent = period_spend(statement, adjustments, expenses, major_of)
     ws.cell(4, 6).value = f"Expenses in the period ({title})"
     ws.cell(4, 6).alignment = Alignment(vertical="center", wrap_text=True)
@@ -165,4 +164,12 @@ def write_period_sheet(ws, statement: list, adjustments: list, expenses: list, m
 
 def period_title(date_from: str, date_to: str) -> str:
     start, end = date.fromisoformat(date_from), date.fromisoformat(date_to)
+    if start.year != end.year:
+        return f"{start:%b} {start.day} {start.year} to {end:%b} {end.day} {end.year}"
     return f"{start:%b} {start.day} to {end:%b} {end.day}"
+
+
+def heading_period(date_from: str, date_to: str) -> str:
+    """For title headings: always with the year."""
+    start, end = date.fromisoformat(date_from), date.fromisoformat(date_to)
+    return f"{start.day} {start:%b %Y} to {end.day} {end:%b %Y}"

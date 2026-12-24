@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__, logs
+from .bank import resolve_bank, source_hash
 from .audit import AuditLogger, current_actor
 from .context import SourceContext
 from .errors import BseError
@@ -113,7 +114,8 @@ def _after_success(path: Path | None, settings: Settings, run_id: str) -> None:
 
 
 def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_run: bool = False,
-                defer_file_routing: bool = False, environ=None) -> RunResult:
+                defer_file_routing: bool = False, environ=None,
+                bank: str | None = None) -> RunResult:
     run_id = str(uuid.uuid4())
     warnings: Counter = Counter()
     for w in settings.warnings + ctx.warnings:
@@ -121,6 +123,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
 
     keys = load_keys(environ)                                  # E-KEY-* before anything is read
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
+    source = source_hash(hasher, resolve_bank(settings.banks, bank))   # E-CFG-BANK before anything is read
     urules = user_rules(settings.user_rules_file)              # E-PII-* before anything is read
     rules = builtin_rules() + region_rules(ctx.region_pack.rules) + urules
     scanner = PiiScanner(rules, hasher, settings.pii["action"], settings.pii["seed_min_part_len"])
@@ -213,7 +216,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                     "row_no": t.row_no, "movement_date": t.movement_date.isoformat(),
                     "value_date": t.value_date.isoformat(), "description": res.text,
                     "amount_minor": t.amount_minor, "ledger_balance_minor": t.ledger_balance_minor,
-                    "pii_flag": 1 if res.findings else 0,
+                    "pii_flag": 1 if res.findings else 0, "source": source,
                     "row_fingerprint": hasher.fingerprint([t.movement_date.isoformat(), t.value_date.isoformat(),
                                                            res.text, t.amount_minor, t.ledger_balance_minor])})
                 findings.append(res.findings)
@@ -243,8 +246,9 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             repo.begin()
             existing = Counter(
                 (iso_date(movement), iso_date(value), description, amount)
-                for movement, value, description, amount in repo.transaction_keys(
+                for movement, value, description, amount, stored in repo.transaction_keys(
                     account_hash, period_from.isoformat(), period_to.isoformat(), ctx.currency.code)
+                if stored in (None, source)          # rows not yet backfilled match any bank
             )
             kept_txns, kept_findings = [], []
             for txn, finding in zip(txns, findings):

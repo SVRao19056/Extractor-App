@@ -33,6 +33,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
 USER_KEYS: dict[str, frozenset[str]] = {
     "source": frozenset({"region", "currency", "profile", "overrides"}),
     "pii": frozenset({"action", "rules_file"}),
+    "banks": frozenset({"names"}),
     "limits": frozenset(LIMIT_KEYS),
 }
 MAX_CONFIG_BYTES = 1_048_576
@@ -55,6 +56,7 @@ class Settings:
     config_dir: Path
     user_settings_path: Path
     warnings: tuple = field(default_factory=tuple)
+    banks: tuple = ()
 
     def public_dict(self) -> dict:
         """Effective non-secret settings (no keys, no passwords: those never enter settings)."""
@@ -229,11 +231,14 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
     if cfg["pii"]["action"] == "flag":
         warnings.append("W-PII-FLAG-ONLY")
     rules = user.get("pii", {}).get("rules_file")
+    banks = user.get("banks", {}).get("names", [])
+    if not isinstance(banks, list) or any(not isinstance(b, str) or not b.strip() for b in banks):
+        raise BseError("E-CFG-NOT-ALLOWED", "banks.names must be a list of names")
     return Settings(
         env=env, database=cfg["database"], files=cfg["files"], reports=cfg["reports"], watcher=cfg["watcher"], logging=cfg["logging"],
         limits=cfg["limits"], validation=cfg["validation"], pii=cfg["pii"], hashing=cfg["hashing"],
         source=source, user_rules_file=Path(os.path.expanduser(rules)) if rules else None,
-        config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings),
+        config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings), banks=tuple(banks),
     )
 
 
