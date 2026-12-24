@@ -50,7 +50,8 @@ def _route(path: Path, result: RunResult, processed: Path, errors: Path, duplica
                     encoding="utf-8")
                 report.chmod(0o600)
         elif result.status in ("REJECTED", "FAILED"):
-            _quarantine(path, errors, result.run_id, result.code or "E-INTERNAL")
+            _quarantine(path, errors, result.run_id, result.code or "E-INTERNAL",
+                        result.period_from, result.period_to)
         else:
             raise BseError("E-INTERNAL", "watcher received a non-terminal extraction result")
     except OSError:

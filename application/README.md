@@ -68,6 +68,7 @@ Select with `--env` or `BSE_ENV` (there is no default). The `user_settings.toml`
 Set `[watcher].poll_seconds` per environment (valid range 1–3600 seconds); it defaults to 5 seconds for local development.
 The watcher waits for two unchanged scans, processes files sequentially, and routes SUCCESS/NO_ACTION to `files.archive`
 and FAILURE to `files.errors`. See `../deployment_checklist.md` before deploying or changing environment paths.
+Rejected files are renamed `<name>_<from>_to_<to>_<run-GUID>.xlsx.error` (`unknown-dates` when the statement period cannot be read).
 
 ## Tests
 ```bash

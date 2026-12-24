@@ -59,8 +59,8 @@ class WatcherTests(unittest.TestCase):
              patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
             with self.assertRaises(KeyboardInterrupt):
                 watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
-        self.assertTrue((self.env.errors / "statement.xlsx.error").is_file())
-        self.assertEqual((self.env.errors / "statement.xlsx.error.reason").read_text(encoding="utf-8").strip(),
+        self.assertTrue((next(self.env.errors.glob("statement_*.xlsx.error"))).is_file())
+        self.assertEqual((next(self.env.errors.glob("statement_*.xlsx.error.reason"))).read_text(encoding="utf-8").strip(),
                          "E-FILE-FORMAT")
 
     def test_legacy_xls_is_routed_as_a_format_failure(self):
@@ -72,8 +72,8 @@ class WatcherTests(unittest.TestCase):
              patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
             with self.assertRaises(KeyboardInterrupt):
                 watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
-        self.assertTrue((self.env.errors / "statement.xls.error").is_file())
-        self.assertEqual((self.env.errors / "statement.xls.error.reason").read_text(encoding="utf-8").strip(),
+        self.assertTrue((next(self.env.errors.glob("statement_*.xls.error"))).is_file())
+        self.assertEqual((next(self.env.errors.glob("statement_*.xls.error.reason"))).read_text(encoding="utf-8").strip(),
                          "E-FILE-FORMAT")
 
     def test_processed_file_keeps_original_name(self):

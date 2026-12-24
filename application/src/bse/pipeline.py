@@ -40,6 +40,8 @@ class RunResult:
     duplicate_row_numbers: list[int] = field(default_factory=list)
     warnings: dict = field(default_factory=dict)
     exit_code: int = 0
+    period_from: str = ""            # ISO dates from the statement header; empty when unreadable
+    period_to: str = ""
 
     def summary(self) -> str:
         w = " ".join(f"{k}={v}" for k, v in sorted(self.warnings.items())) or "none"
@@ -71,8 +73,25 @@ def _unique_terminal_name(directory: Path, name: str, run_id: str) -> str:
     return f"{name}.{run_id}"
 
 
-def _quarantine(path: Path, qdir: Path, run_id: str, code: str) -> None:
-    error_name = _unique_terminal_name(qdir, f"{path.name}.error", run_id)
+def _find_period(rows: list, profile, locale) -> tuple[str, str]:
+    """Best effort, so that a file rejected by a later check can still be named by its dates."""
+    for row in rows[:profile.header_row - 1]:
+        for cell in row:
+            try:
+                start, end = parse_period(cell, profile.period_regex, locale)
+            except BseError:
+                continue
+            return start.isoformat(), end.isoformat()
+    return "", ""
+
+
+def _error_name(path: Path, period_from: str, period_to: str, run_id: str) -> str:
+    dates = f"{period_from}_to_{period_to}" if period_from and period_to else "unknown-dates"
+    return f"{path.stem}_{dates}_{run_id}{path.suffix}.error"
+
+
+def _quarantine(path: Path, qdir: Path, run_id: str, code: str, period_from: str = "", period_to: str = "") -> None:
+    error_name = _error_name(path, period_from, period_to, run_id)
     dest = _move_private(path, qdir, error_name)
     reason_name = f"{error_name}.reason"
     (qdir / reason_name).write_text(code + "\n", encoding="utf-8")
@@ -150,6 +169,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             sha = sha256_file(path)
             file_name = scanner.scan(path.name).text            # rule-based scrub; names are re-scrubbed below
             rows = read_rows(path, settings.limits, ctx.profile.header_row)
+            result.period_from, result.period_to = _find_period(rows, ctx.profile, ctx.locale)
             verify_headings(rows, ctx)
             fields, unknown = extract_header_block(rows, ctx.profile)
             warnings["W-LAYOUT-UNKNOWN-LABEL"] += unknown
@@ -283,7 +303,8 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             if (not defer_file_routing and not repo_failed and exc.quarantine and path is not None
                     and not dry_run and path.exists()):
                 try:
-                    _quarantine(path, Path(settings.files["quarantine"]), run_id, exc.code)
+                    _quarantine(path, Path(settings.files["quarantine"]), run_id, exc.code,
+                                result.period_from, result.period_to)
                 except OSError:
                     logs.log("ERROR", "quarantine_failed", run_id=run_id, code=exc.code)
             result.exit_code = exc.exit_code
