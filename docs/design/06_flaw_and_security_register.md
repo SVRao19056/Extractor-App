@@ -84,6 +84,9 @@ Use this table for anything found later: by a human, an agent review, a test, or
 | F-001 | 2026-11-29 | User | `application/src/bse/privacy/rules.py`, `BI-LONGDIGITS` | Slash-delimited merchant trip identifier was matched as `ACCOUNT_LIKE` and tokenized in a transaction description | L | code | stand-alone numeric boundary refinement | PII scanner and pipeline regression tests | Fixed |
 | F-002 | 2026-12-23 | User | `bse report generate` | A database with no bank transactions produced a report of zero totals without any warning | M | code | the command now stops and names the database | `test_budget` | Fixed |
 | F-003 | 2026-12-23 | User | `period_sheet`, period tab heading | Heading kept the template's dates instead of the report's period | L | code | heading built from the selected transactions | `test_mapping` | Fixed |
+| F-004 | 2026-12-25 | Claude | `period_sheet` | Template headings could remain beside the category columns | M | code | columns cleared before writing | `test_report_check` | Fixed |
+| F-005 | 2026-12-25 | Claude | `report_workbook` | Transaction tab not rewritten when no vendor master was loaded | M | code | tab written regardless | `test_report_check` | Fixed |
+| F-006 | 2026-12-25 | User | update delivery | An update archive built from an older base overwrote newer code | M | release | rebuilt on current `main` | full suite | Fixed |
 
 ## 6. Reviewer checklist (for people or agents)
 

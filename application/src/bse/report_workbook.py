@@ -11,6 +11,7 @@ from openpyxl.utils import get_column_letter
 
 from . import budget, headings, mapping, period_sheet, summary
 from .errors import BseError
+from .report_check import check_report
 from .persistence.sqlite import SqliteRepository
 
 
@@ -279,11 +280,10 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
 def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, shown_to,
                          unmatched_path) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
-    if not mapping.master_rows(repo):
-        return ()
     new, incomplete = mapping.unmatched(repo, date_from, date_to)
     keep = []
-    if "Conversion Ranges" in wb.sheetnames:
+    # Without a vendor master that tab is left as it is; the transaction tab is still written.
+    if "Conversion Ranges" in wb.sheetnames and mapping.master_rows(repo):
         period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo, new)
         keep.append("Conversion Ranges")
     statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
@@ -298,6 +298,35 @@ def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, sh
     if unmatched_path and incomplete:
         mapping.write_unmatched(repo, incomplete, Path(unmatched_path))
     return tuple(keep)
+
+
+def create_verified_report(database_path, template_path, output_path, date_from=None, date_to=None,
+                           unmatched_path=None, plan=None, sources=None) -> tuple[Path, list]:
+    """Create a report and reconcile it. A report that fails is renamed '<name>-FAILED.xlsx'.
+
+    Returns (path of the file, check results). The caller may report success only when no result is False.
+    """
+    repo = SqliteRepository(str(database_path))
+    repo.connect()
+    try:
+        first, last, _, _ = _report_range(repo, date_from, date_to)
+        count, net = repo._execute(
+            f"SELECT COUNT(*),COALESCE(SUM(amount_minor),0) FROM statement_transaction "
+            f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}", (first, last))[0]
+        earlier = repo._execute(
+            f"SELECT COUNT(*) FROM statement_transaction WHERE movement_date<{repo.ph}", (first,))[0][0]
+    finally:
+        repo.close()
+    path = create_report(database_path, template_path, output_path, date_from, date_to, unmatched_path,
+                         plan, sources)
+    try:
+        # The rolling summary runs from the first transaction, so it is comparable only with nothing earlier.
+        results = check_report(path, all_transactions=not earlier, expected=(count, net / 100))
+    except BseError as exc:
+        results = [("Report could be checked", False, str(exc.code))]
+    if any(passed is False for _, passed, _ in results):
+        path = path.replace(path.with_name(f"{path.stem}-FAILED{path.suffix}"))
+    return path, results
 
 
 def create_report(database_path: str | Path, template_path: str | Path, output_path: str | Path,
@@ -323,8 +352,9 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
         repo.close()
     categories = data["budgets"]
     _write_rolling(wb["Rolling Income Expenditure"], data)
-    if "Categories" in wb.sheetnames:
-        _write_categories(wb["Categories"], data["budget_tree"])
+    # The verification reads the category tree from this tab, so it is always written.
+    _write_categories(wb["Categories"] if "Categories" in wb.sheetnames else wb.create_sheet("Categories"),
+                      data["budget_tree"])
 
     # Reports are materialized values: no spreadsheet formulas are required for
     # generated summaries or supporting-period views.

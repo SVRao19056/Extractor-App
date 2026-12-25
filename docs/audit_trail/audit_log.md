@@ -158,6 +158,23 @@ No PII or raw statement values are recorded here.
 | 151 | 2026-12-23 | User | Prompt received | Create the audit log for all changes to date and update documentation. | P-048 |
 | 152 | 2026-12-23 | Claude | File changed | Added P-037 to P-048 and these rows; updated the categorisation design (worked example without real amounts, report behaviour), SRS addendum, flaw register and README. | P-048 |
 | 153 | 2026-12-23 | Claude | Verification | Linux sandbox: 157 tests passed. Coverage 84%, below the configured 95% target. Not run on Windows or PostgreSQL. Commit hashes are from the sandbox clone; nothing was pushed from it, and the state of the user's repository was not verified. | P-048 |
+| 154 | 2026-12-25 | User | Prompt received | Add integration tests and a free browser tester. | P-049 |
+| 155 | 2026-12-25 | Claude | File created | Command workflow and Selenium tests; `bse_local.py integration`. | P-049 |
+| 156 | 2026-12-25 | Claude | File created | `report_check.py` and `report verify`: reconcile totals with the report's transaction rows. | P-050 |
+| 157 | 2026-12-25 | Claude | File changed | `report generate` verifies each report before reporting success; fixed leftover template headings and an unwritten transaction tab. | P-051 |
+| 158 | 2026-12-25 | Claude | Finding | An update zip built from an older base overwrote a newer `cli.py`, causing one test error. | P-052 |
+| 159 | 2026-12-25 | Claude | File changed | Rebuilt the verification changes on top of `main` commit `bdb480e`. | P-052 |
+| 160 | 2026-12-25 | Claude | Verification | Linux sandbox: 189 unit tests passed; workflow tests passed. Not run on Windows. | P-052 |
+| 161 | 2026-12-23 | Claude | File changed | Commit `34faeb0`: enhancements and defect fixes (see P-037 to P-040). | git 34faeb0 |
+| 162 | 2026-12-23 | User | File changed | Commit `3d457f6`: bug fixes and new requirements (see P-041 to P-047). | git 3d457f6 |
+| 163 | 2026-12-24 | Claude | File changed | Commit `d3555b8`: rejected files carry the statement date range and run GUID in their name. Reconstructed from git history. | git d3555b8 |
+| 164 | 2026-12-24 | Claude | File changed | Commit `2a14038`: bank-source HMAC (migration 0012), `Original Transactions` tab, period headings, report date range rules. Reconstructed from git history. | git 2a14038 |
+| 165 | 2026-12-24 | Not stated | File changed | Commit `bdb480e`: hardening tests; fixed single-date reports, long-filename quarantine and reuse of a report as template. Reconstructed from git history. | git bdb480e |
+| 166 | 2026-12-25 | User | Prompt received | Commit summary, audit history and documentation update; use the `Claude : ` commit format from now on. | P-053 |
+| 167 | 2026-12-25 | Claude | File changed | Audit history backfilled for 23-24 December; design, SRS, LLD, flaw register updated; commit format added to `AGENTS.md`; verification no longer blocks a date range without transactions. | P-053 |
+| 168 | 2026-12-25 | Claude | Verification | Linux sandbox: 189 unit tests and 6 integration tests (2 in headless Chromium) passed. Coverage 89%, below the 95% target. Not run on Windows or PostgreSQL. | P-053 |
+| 169 | 2026-12-25 | User | Prompt received | Autonomous commits must record the platform, model and version. | P-054 |
+| 170 | 2026-12-25 | Claude | File changed | Added platform and model trailers to the commit rules in `AGENTS.md`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-054 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

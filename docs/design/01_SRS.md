@@ -283,3 +283,6 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **REP-R1** The period heading and spend row follow the transactions selected for the report.
 - **REP-R2** The monthly budget shows major categories; lower levels are collapsed until opened.
 - **REP-R3** A report is not generated from a database without bank transactions.
+- **REP-R4** The period in tab names and headings follows entered dates, else transaction dates.
+- **REP-R5** Each imported transaction records a keyed hash of its bank name.
+- **REP-R6** A report is reported as successful only after its totals reconcile with its transactions.

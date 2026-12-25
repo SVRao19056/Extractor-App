@@ -28,7 +28,8 @@ from .persistence import open_repository
 from .pipeline import run_extract
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .report_naming import next_report_path
-from .report_workbook import create_report
+from .report_check import check_report
+from .report_workbook import create_verified_report
 from .settings import load_keys, load_settings
 from .watcher import watch_inbox
 
@@ -245,6 +246,19 @@ def statement_range(database: Path) -> tuple:
         repo.close()
 
 
+def cmd_report_verify(args) -> int:
+    try:
+        results = check_report(Path(args.file).expanduser(), args.all_transactions)
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+    for name, passed, detail in results:
+        print(f"{'SKIP' if passed is None else 'PASS' if passed else 'FAIL'}  {name} - {detail}")
+    failed = sum(passed is False for _, passed, _ in results)
+    print(f"{failed} check(s) failed" if failed else "all checks passed")
+    return 1 if failed else 0
+
+
 def cmd_report_generate(args) -> int:
     try:
         settings = _load(args)
@@ -265,8 +279,15 @@ def cmd_report_generate(args) -> int:
                   "with 'bse extract <file in inbox>'", file=sys.stderr)
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
-        create_report(database, template, target, args.date_from, args.date_to, unmatched, args.plan,
-                      sources=_bank_names(settings))
+        target, results = create_verified_report(database, template, target, args.date_from, args.date_to,
+                                                 unmatched, args.plan, sources=_bank_names(settings))
+        failures = [(name, detail) for name, passed, detail in results if passed is False]
+        if failures:
+            for name, detail in failures:
+                print(f"FAIL  {name} - {detail}", file=sys.stderr)
+            print(f"status=FAILED detail=totals did not reconcile; do not use {target}", file=sys.stderr)
+            return 1
+        print(f"verification: {sum(passed is True for _, passed, _ in results)} checks passed")
         print(f"report generated: {target}")
         if unmatched.exists():
             print(f"unmatched items: {unmatched}")
@@ -615,6 +636,11 @@ def main(argv: list[str] | None = None) -> int:
     report_place.add_argument("file")
     report_place.set_defaults(fn=cmd_report_place)
 
+    report_verify = report_actions.add_parser("verify", help="check a report's totals against its transactions")
+    report_verify.add_argument("file")
+    report_verify.add_argument("--all-transactions", action="store_true",
+                               help="the report covers every loaded transaction: also check total till date")
+    report_verify.set_defaults(fn=cmd_report_verify)
     report_generate = report_actions.add_parser("generate", parents=[common])
     report_generate.add_argument("--template", required=True)
     report_generate.add_argument("--from", dest="date_from", help="period start YYYY-MM-DD")

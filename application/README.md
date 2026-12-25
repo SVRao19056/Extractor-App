@@ -36,6 +36,13 @@ Keyword rules (`bse rule list|set|delete`) override the vendor master. Shared bu
 
 The period tab is headed with the dates of the selected transactions, and `report generate` stops if none are loaded. In the monthly budget, open a major category with its `+` button to see the categories below it.
 
+## Report verification and integration tests
+`report generate` reconciles each report's totals with its transaction rows and reports success only if they agree;
+otherwise it exits with code 1 and renames the file `<name>-FAILED.xlsx`. `report verify <file>` checks an existing report.
+
+`python scripts/bse_local.py integration` runs the command workflow and Selenium tests
+(first: `python -m pip install -r application/requirements-integration.txt`).
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

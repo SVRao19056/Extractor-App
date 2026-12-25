@@ -1,0 +1,121 @@
+"""The real commands, run as separate processes in a throw-away home folder. Synthetic data only."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import openpyxl
+
+APP = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(APP / "src"), str(APP / "tests")]
+
+from helpers import Env  # noqa: E402
+from test_budget import workbook as budget_workbook  # noqa: E402
+from test_mapping import manual_workbook  # noqa: E402
+
+RUNNER = APP.parent / "scripts" / "bse_local.py"
+
+
+class CliWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        config = self.home / ".config" / "bse"
+        config.mkdir(parents=True)
+        for example, name in (("user_settings.toml.example", "user_settings.toml"),
+                              ("pii_rules.user.toml.example", "pii_rules.user.toml")):
+            shutil.copy(APP / "user" / example, config / name)
+            (config / name).chmod(0o600)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("BSE_")}
+        self.env.update(HOME=str(self.home), USERPROFILE=str(self.home), PYTHONIOENCODING="utf-8")
+        self.budget = budget_workbook(self.home / "budget.xlsx")
+        self.manual = manual_workbook(self.home / "manual.xlsx")
+
+    def run_bse(self, *args, expect=0) -> str:
+        done = subprocess.run([sys.executable, str(RUNNER), *map(str, args)], env=self.env,
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(expect, done.returncode, f"{args}\n{done.stdout}\n{done.stderr}")
+        return done.stdout + done.stderr
+
+    def prepare(self):
+        self.run_bse("keys", "init", "--env", "dev")
+        self.run_bse("db", "migrate")
+        self.run_bse("budget", "import", self.budget)
+        self.run_bse("mapping", "seed", self.manual)
+
+    def load_statement(self):
+        fixture = Env()
+        self.addCleanup(fixture.cleanup)
+        fixture.workbook("statement.xlsx")
+        inbox = self.home / "bse" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        shutil.copy(fixture.inbox / "statement.xlsx", inbox / "statement.xlsx")
+        self.run_bse("extract", "statement.xlsx")
+
+    def generate(self):
+        output = self.run_bse("report", "generate", "--template", self.manual)
+        line = next(x for x in output.splitlines() if x.startswith("report generated: "))
+        return openpyxl.load_workbook(line.split(": ", 1)[1]), output
+
+    def test_report_is_refused_before_a_statement_is_loaded(self):
+        self.prepare()
+        self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
+
+    def test_extract_report_correct_and_rerun(self):
+        self.prepare()
+        self.load_statement()
+        report, output = self.generate()
+        self.assertIn("transactions: 10", output)
+        self.assertRegex(output, r"verification: \d+ checks passed")
+        line = next(x for x in output.splitlines() if x.startswith("unmatched items: "))
+        unmatched = Path(line.split(": ", 1)[1])
+        book = openpyxl.load_workbook(unmatched)
+        rows = book.active.max_row
+        for row in range(2, rows + 1):
+            book.active.cell(row, 2).value, book.active.cell(row, 3).value = "Shop", "Power"
+        book.save(unmatched)
+        self.run_bse("mapping", "import", unmatched)
+        report, output = self.generate()
+        self.assertNotIn("unmatched items:", output)
+        self.assertEqual("#N/A", report["Conversion Ranges"]["F3"].value)
+
+    def test_report_totals_reconcile_and_a_wrong_total_is_caught(self):
+        self.prepare()
+        self.load_statement()
+        self.run_bse("category", "add", "Travel")
+        self.run_bse("rule", "set", "a", "--merchant", "Shop", "--category", "Travel")
+        output = self.run_bse("report", "generate", "--template", self.manual, "--from", "2000-01-01",
+                              "--to", "2099-12-31")
+        path = Path(next(x for x in output.splitlines() if x.startswith("report generated: ")).split(": ", 1)[1])
+        checked = self.run_bse("report", "verify", path, "--all-transactions")
+        self.assertIn("all checks passed", checked)
+        self.assertNotIn("SKIP", checked)
+
+        book = openpyxl.load_workbook(path)
+        period = next(ws for ws in book.worksheets if ws["A8"].value == "DATA MOV.")
+        period["G4"] = (period["G4"].value or 0) + 1
+        book.save(path)
+        failed = self.run_bse("report", "verify", path, expect=1)
+        self.assertIn("FAIL  Expenses in the period (row 4)", failed)
+
+    def test_category_rule_and_sharing_changes_reach_the_report(self):
+        self.prepare()
+        self.load_statement()
+        self.run_bse("category", "add", "Travel")
+        self.run_bse("rule", "set", "shop", "--merchant", "Shop", "--category", "Travel")
+        self.run_bse("share", "item", "Health", "Visits", "--multiplier", "2")
+        self.assertIn("x2", self.run_bse("share", "list"))
+        report, _ = self.generate()
+        headings = [c.value for c in report["Rolling Income Expenditure"][3] if c.value]
+        self.assertEqual(["Utility", "Health", "Travel"], headings)
+        self.run_bse("category", "delete", "Travel")
+        report, _ = self.generate()
+        self.assertNotIn("Travel", [c.value for c in report["Rolling Income Expenditure"][3]])
+
+
+if __name__ == "__main__":
+    unittest.main()

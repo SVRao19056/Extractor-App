@@ -2,6 +2,7 @@
 """One-line, shell-independent commands (PowerShell, cmd, bash). Run from the repository root.
 
   python scripts/bse_local.py test              run the unit tests
+  python scripts/bse_local.py integration       run the integration and browser tests
   python scripts/bse_local.py <bse arguments>   run bse with the keys from dev.env loaded
 """
 import os
@@ -25,10 +26,11 @@ def read_env_file(path: Path) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["test"]:
+    if argv[:1] in (["test"], ["integration"]):
+        folder = "tests" if argv[0] == "test" else "integration_tests"
         env = {k: v for k, v in os.environ.items() if not k.startswith("BSE_")}
         env["PYTHONPATH"] = str(SRC)
-        return subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+        return subprocess.call([sys.executable, "-m", "unittest", "discover", "-v" if folder != "tests" else "-b", "-s", folder],
                                cwd=ROOT / "application", env=env)
     key_file = Path(os.path.expanduser(os.environ.get("BSE_KEY_DIR", "~/.config/bse"))) / "dev.env"
     if key_file.is_file():
