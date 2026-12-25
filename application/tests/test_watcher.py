@@ -139,3 +139,84 @@ class WatcherTests(unittest.TestCase):
         with self.assertRaises(BseError) as raised:
             watch_inbox(settings, self.env.context(), environ=self.env.environ)
         self.assertEqual(raised.exception.code, "E-CFG-NOT-ALLOWED")
+
+    def test_destination_folders_must_be_separate(self):
+        settings = self.env.settings()
+        settings.files["archive"] = str(self.env.errors / "nested")
+        with self.assertRaises(BseError) as raised:
+            watch_inbox(settings, self.env.context(), environ=self.env.environ)
+        self.assertEqual(raised.exception.code, "E-CFG-NOT-ALLOWED")
+
+    def test_route_edge_cases(self):
+        from bse.watcher import _route
+        missing = self.env.inbox / "gone.xlsx"
+        _route(missing, RunResult("r", "COMPLETED"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+
+        path = self.env.workbook()
+        with self.assertRaises(BseError) as raised:
+            _route(path, RunResult("r", "DRY_RUN"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+        self.assertEqual(raised.exception.code, "E-INTERNAL")
+
+        with patch("bse.watcher._move_private", side_effect=OSError("disk full")):
+            with self.assertRaises(BseError) as raised:
+                _route(path, RunResult("r", "COMPLETED"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+            self.assertEqual(raised.exception.code, "E-FILE-ROUTE")
+
+    def test_apply_corrections_rejects_bad_workbook_and_watcher_routes_corrections(self):
+        from bse.mapping import UNMATCHED_FOLDER
+        from bse.watcher import apply_corrections
+        import openpyxl
+
+        corrections = self.env.inbox / UNMATCHED_FOLDER
+        corrections.mkdir(parents=True, exist_ok=True)
+        bad = corrections / "bad.xlsx"
+        openpyxl.Workbook().save(bad)
+        settings = self.env.settings()
+        ok = apply_corrections(settings, self.env.context(settings), bad,
+                               self.env.tmp / "processed", self.env.errors, environ=self.env.environ)
+        self.assertFalse(ok)
+        self.assertFalse(bad.exists())
+        self.assertEqual(len(list(self.env.errors.glob("bad_*.xlsx.error"))), 1)
+
+        bad2 = corrections / "bad2.xlsx"
+        openpyxl.Workbook().save(bad2)
+        with patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
+            with self.assertRaises(KeyboardInterrupt):
+                watch_inbox(settings, self.env.context(settings), environ=self.env.environ)
+        self.assertFalse(bad2.exists())
+        self.assertEqual(len(list(self.env.errors.glob("bad2_*.xlsx.error"))), 1)
+
+    def test_watch_inbox_validation_and_os_errors(self):
+        from pathlib import Path
+        settings = self.env.settings()
+        ctx = self.env.context(settings)
+        for bad_poll in (0, 3601, True, "5"):
+            with self.assertRaises(BseError) as raised:
+                watch_inbox(settings, ctx, poll_seconds=bad_poll, environ=self.env.environ)
+            self.assertEqual(raised.exception.code, "E-CFG-NOT-ALLOWED")
+
+        with patch("pathlib.Path.mkdir", side_effect=OSError("no perms")):
+            with self.assertRaises(BseError) as raised:
+                watch_inbox(settings, ctx, environ=self.env.environ)
+            self.assertEqual(raised.exception.code, "E-FILE-ACCESS")
+
+        with patch("pathlib.Path.iterdir", side_effect=OSError("io error")):
+            with self.assertRaises(BseError) as raised:
+                watch_inbox(settings, ctx, environ=self.env.environ)
+            self.assertEqual(raised.exception.code, "E-FILE-ACCESS")
+
+        path = self.env.workbook()
+        real_stat = Path.stat
+        calls = {"n": 0}
+
+        def vanished(p, *a, **kw):
+            if p == path and kw.get("follow_symlinks", True):
+                calls["n"] += 1
+                if calls["n"] >= 2:  # is_file() passes, then stat() raises FileNotFoundError
+                    raise FileNotFoundError
+            return real_stat(p, *a, **kw)
+
+        with patch("pathlib.Path.stat", autospec=True, side_effect=vanished), \
+             patch("bse.watcher.time.sleep", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                watch_inbox(settings, ctx, environ=self.env.environ)

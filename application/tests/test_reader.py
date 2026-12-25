@@ -65,6 +65,65 @@ class ReaderTests(unittest.TestCase):
             check_cells([["x" * (self.limits["max_cell_chars"] + 1)]], self.limits)
         self.assertEqual(raised.exception.code, "E-PARSE-TOO-LONG")
 
+    def test_zip_and_read_rows_errors_and_trailing_empty_rows(self):
+        import zipfile
+        from unittest.mock import patch
+
+        many = self.inbox / "many.xlsx"
+        with zipfile.ZipFile(many, "w") as zf:
+            for i in range(5):
+                zf.writestr(f"f{i}.xml", b"<a/>")
+        with self.assertRaises(BseError) as raised:
+            check_file(many, {**self.limits, "max_zip_entries": 2})
+        self.assertEqual(raised.exception.code, "E-FILE-STRUCTURE")
+
+        big = self.inbox / "big.xlsx"
+        with zipfile.ZipFile(big, "w") as zf:
+            zf.writestr("a.xml", b"x" * 200)
+        with self.assertRaises(BseError) as raised:
+            check_file(big, {**self.limits, "max_uncompressed_bytes": 50})
+        self.assertEqual(raised.exception.code, "E-FILE-STRUCTURE")
+
+        badzip = self.inbox / "badzip.xlsx"
+        badzip.write_bytes(b"PK\x03\x04not-a-real-zip")
+        with self.assertRaises(BseError) as raised:
+            check_file(badzip, self.limits)
+        self.assertEqual(raised.exception.code, "E-FILE-STRUCTURE")
+
+        trailing = self.inbox / "trailing.xlsx"
+        wb = openpyxl.Workbook()
+        wb.active.append(["a", "b"])
+        wb.active.append([None, "   "])
+        wb.save(trailing)
+        rows = read_rows(trailing, self.limits, header_row=1)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][:2], ("a", "b"))
+
+        with patch("openpyxl.xml.DEFUSEDXML", False):
+            with self.assertRaises(BseError) as raised:
+                read_rows(trailing, self.limits, header_row=1)
+            self.assertEqual(raised.exception.code, "E-CFG-MISSING")
+
+        with patch("openpyxl.load_workbook", side_effect=RuntimeError("corrupt")):
+            with self.assertRaises(BseError) as raised:
+                read_rows(trailing, self.limits, header_row=1)
+            self.assertEqual(raised.exception.code, "E-FILE-STRUCTURE")
+
+        class BrokenSheet:
+            def iter_rows(self, **_kw):
+                raise RuntimeError("boom")
+
+        class BrokenWorkbook:
+            worksheets = [BrokenSheet()]
+
+            def close(self):
+                pass
+
+        with patch("openpyxl.load_workbook", return_value=BrokenWorkbook()):
+            with self.assertRaises(BseError) as raised:
+                read_rows(trailing, self.limits, header_row=1)
+            self.assertEqual(raised.exception.code, "E-FILE-STRUCTURE")
+
 
 if __name__ == "__main__":
     unittest.main()

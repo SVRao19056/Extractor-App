@@ -157,6 +157,55 @@ class MappingTests(unittest.TestCase):
         with self.assertRaises(mapping.BseError):
             mapping.import_corrections(self.repo, other)
 
+    def test_mapping_edge_cases(self):
+        # Missing / corrupt workbook
+        with self.assertRaises(mapping.BseError) as raised:
+            mapping.seed_from_workbook(self.repo, self.env.tmp / "missing.xlsx")
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+        corrupt = self.env.tmp / "corrupt.xlsx"
+        corrupt.write_bytes(b"not-a-zip")
+        with self.assertRaises(mapping.BseError) as raised:
+            mapping.seed_from_workbook(self.repo, corrupt)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Workbook missing Conversion Ranges tab
+        no_tab = self.env.tmp / "notab.xlsx"
+        openpyxl.Workbook().save(no_tab)
+        with self.assertRaises(mapping.BseError) as raised:
+            mapping.seed_from_workbook(self.repo, no_tab)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Seed workbook with a Rules tab
+        wb = openpyxl.load_workbook(self.manual)
+        rules_ws = wb.create_sheet("Rules")
+        rules_ws.append(["Keyword / Pattern", "Vendor", "Category"])
+        rules_ws.append(["LIDL", "Lidl Store", "Grocery"])
+        wb.save(self.manual)
+        counts = mapping.seed_from_workbook(self.repo, self.manual)
+        self.assertEqual(counts["rules"], 1)
+
+        # set_rule missing fields and updating existing rule; delete_rule unknown keyword
+        with self.assertRaises(mapping.BseError):
+            mapping.set_rule(self.repo, "", "V", "C")
+        mapping.set_rule(self.repo, "lidl", "Lidl Updated", "Food")
+        self.assertEqual(mapping.rules(self.repo), [("LIDL", "Lidl Updated", "Food")])
+        with self.assertRaises(mapping.BseError):
+            mapping.delete_rule(self.repo, "nonexistent")
+
+        # import_corrections skips blank and incomplete rows and updates existing master row
+        corr = self.env.tmp / "corr.xlsx"
+        cwb = openpyxl.Workbook()
+        cws = cwb.active
+        cws.title = mapping.UNMATCHED_FOLDER
+        cws.append(list(mapping.UNMATCHED_HEADERS))
+        cws.append([None, "V", "C"])                 # blank name: ignored
+        cws.append(["INCOMPLETE", "V", None])        # missing category: skipped
+        cws.append(["COMPRA   LIDL", "L2", "C2"])    # existing master row: updated
+        cwb.save(corr)
+        result = mapping.import_corrections(self.repo, corr)
+        self.assertEqual(result, {"updated": 1, "skipped": 1})
+        self.assertEqual(mapping.lookup(self.repo)["compra lidl"], ("L2", "C2"))
+
 
 if __name__ == "__main__":
     unittest.main()

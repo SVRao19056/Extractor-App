@@ -164,6 +164,90 @@ class BudgetTests(unittest.TestCase):
             budget.import_workbook(self.repo, self.book, "EUR", replace=True)
         self.assertEqual(3, len(budget.items(self.repo)))
 
+    def test_budget_import_supplements_extra_tab_and_orphaned_sharing(self):
+        import contextlib
+        import io
+        # Extra sheet without headings is ignored; supplements are imported; orphaned sharing prints a notice
+        budget.share_item(self.repo, "Health", "Visits", 2)
+        wb = openpyxl.load_workbook(self.book)
+        wb.create_sheet("Notes").append(["just notes"])
+        plan = wb["This year"]
+        plan["A4"] = "Visits Renamed"
+        wb["Next year"]["A4"] = "Visits Renamed"
+        plan.append([])
+        plan.append(["Name", "Tablet Count", "Total Cost (€)", "Daily Dosage"])
+        plan.append(["Vitamin D", 60, 12.5, 1])
+        plan.append([None, None, None, None])
+        wb.save(self.book)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            counts = budget.import_workbook(self.repo, self.book, "EUR", replace=True)
+        self.assertEqual(counts["supplements"], 1)
+        self.assertIn("sharing setting has no matching budget item", out.getvalue())
+
+    def test_budget_validation_errors(self):
+        # Empty / invalid budget workbook (missing category or item table)
+        empty = self.env.tmp / "empty.xlsx"
+        openpyxl.Workbook().save(empty)
+        with self.assertRaises(budget.BseError) as raised:
+            budget.import_workbook(self.repo, empty, "EUR", replace=True)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Negative item amount
+        neg = openpyxl.load_workbook(self.book)
+        neg["This year"]["E4"] = -10
+        neg_path = self.env.tmp / "neg.xlsx"
+        neg.save(neg_path)
+        with self.assertRaises(budget.BseError) as raised:
+            budget.import_workbook(self.repo, neg_path, "EUR", replace=True)
+        self.assertEqual(raised.exception.code, "E-BUDGET-AMOUNT")
+
+        # Orphan parent category
+        orphan = openpyxl.load_workbook(self.book)
+        orphan["Any masters tab"].append([None, "GhostChild", "NoSuchParent"])
+        orphan_path = self.env.tmp / "orphan.xlsx"
+        orphan.save(orphan_path)
+        with self.assertRaises(budget.BseError) as raised:
+            budget.import_workbook(self.repo, orphan_path, "EUR", replace=True)
+        self.assertEqual(raised.exception.code, "E-BUDGET-CATEGORY")
+
+        # Sharing multiplier < 1 and unknown category
+        with self.assertRaises(budget.BseError) as raised:
+            budget.share_item(self.repo, "Health", "Visits", 0.5)
+        self.assertEqual(raised.exception.code, "E-BUDGET-AMOUNT")
+        with self.assertRaises(budget.BseError) as raised:
+            budget.share_category(self.repo, "Health", 0)
+        self.assertEqual(raised.exception.code, "E-BUDGET-AMOUNT")
+        with self.assertRaises(budget.BseError) as raised:
+            budget.share_category(self.repo, "Missing", 2)
+        self.assertEqual(raised.exception.code, "E-BUDGET-CATEGORY")
+
+    def test_categories_and_summary_edge_cases(self):
+        with self.assertRaises(budget.BseError):
+            categories.add(self.repo, "   ")
+        with self.assertRaises(budget.BseError):
+            categories.rename(self.repo, "Utility", "Health")
+        with self.assertRaises(budget.BseError):
+            categories.delete(self.repo, "Health", move_to="Doctor")
+        # Rename propagates across vendor_master, vendor_rule and share_exclusion
+        self.repo._execute("INSERT INTO vendor_master (sort_order,description,match_key,vendor_name,category) "
+                           "VALUES (0,'X','x','V','Health')")
+        self.repo._execute("INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) VALUES (0,'p','V','Health')")
+        self.repo._execute("INSERT INTO share_exclusion (category) VALUES ('Health')")
+        categories.rename(self.repo, "Health", "Care")
+        self.assertEqual(self.repo._execute("SELECT category FROM vendor_master")[0][0], "Care")
+        self.assertEqual(self.repo._execute("SELECT category FROM vendor_rule")[0][0], "Care")
+        self.assertEqual(self.repo._execute("SELECT category FROM share_exclusion")[0][0], "Care")
+        # Delete moves children to target category
+        categories.delete(self.repo, "Care", move_to="Utility")
+        self.assertEqual("Utility", budget.rollup(self.repo)("Doctor"))
+
+        # Empty category table -> summary refuses
+        self.repo._execute("UPDATE category SET parent_id=NULL")
+        self.repo._execute("DELETE FROM category")
+        with self.assertRaises(budget.BseError):
+            summary.rolling_summary(self.repo)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,9 @@ class ReportNamingTests(unittest.TestCase):
             second.touch()
             third = next_report_path(directory, date(2026, 12, 19))
             self.assertEqual("Dec-19_02.xlsx", third.name)
+            third.touch()
+            fourth = next_report_path(directory, date(2026, 12, 19))
+            self.assertEqual("Dec-19_03.xlsx", fourth.name)
 
     def test_different_day_in_existing_month(self):
         with tempfile.TemporaryDirectory() as temp:

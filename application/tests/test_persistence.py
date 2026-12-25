@@ -152,5 +152,109 @@ class PostgresRepositoryTests(unittest.TestCase):
         self.assertIn("ON CONFLICT DO NOTHING", repo._ignore_insert("table", ("id",)))
 
 
+class SqliteAndBaseRepositoryTests(unittest.TestCase):
+    def test_open_repository_postgres_and_unknown_driver(self):
+        from bse.persistence import open_repository
+        connection = FakeConnection()
+        psycopg = types.SimpleNamespace(connect=lambda **_kwargs: connection)
+        with patch.dict(sys.modules, {"psycopg": psycopg}):
+            repo = open_repository({"driver": "postgres", "host": "localhost", "dbname": "bse", "user": "bse"})
+        self.assertIsInstance(repo, PostgresRepository)
+        repo.close()
+
+        with self.assertRaises(BseError) as raised:
+            open_repository({"driver": "oracle"})
+        self.assertEqual(raised.exception.code, "E-CFG-MISSING")
+
+    def test_sqlite_error_mapping_and_rollback(self):
+        from bse.persistence.sqlite import SqliteRepository
+        with tempfile.TemporaryDirectory() as td:
+            blocker = Path(td) / "not-a-dir"
+            blocker.write_text("x", encoding="utf-8")
+            bad = SqliteRepository(str(blocker / "db.sqlite3"))
+            with self.assertRaises(BseError) as raised:
+                bad.connect()
+            self.assertEqual(raised.exception.code, "E-DB-CONNECT")
+
+            repo = SqliteRepository(str(Path(td) / "ok.sqlite3"))
+            repo.connect()
+            try:
+                repo._script("CREATE TABLE t (id INTEGER PRIMARY KEY, code TEXT UNIQUE)")
+                repo._execute("INSERT INTO t (code) VALUES ('a')")
+                with self.assertRaises(BseError) as raised:
+                    repo._execute("INSERT INTO t (code) VALUES ('a')")
+                self.assertEqual(raised.exception.code, "E-DB-WRITE")
+                self.assertEqual(raised.exception.detail, "constraint violation")
+
+                with self.assertRaises(BseError) as raised:
+                    repo._insert_id("INSERT INTO missing (x) VALUES (?)", (1,), "id")
+                self.assertEqual(raised.exception.code, "E-DB-WRITE")
+
+                with self.assertRaises(BseError) as raised:
+                    repo._script("INVALID SQL STATEMENT")
+                self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
+
+                repo.rollback()  # no active transaction: sqlite3.Error is swallowed
+            finally:
+                repo.close()
+
+    def test_migrations_dir_missing_and_modified_migration_detected(self):
+        from bse.persistence.sqlite import SqliteRepository
+        with tempfile.TemporaryDirectory() as td:
+            mig_dir = Path(td) / "migrations"
+            (mig_dir / "sqlite").mkdir(parents=True)
+            sql_file = mig_dir / "sqlite" / "0001_test.sql"
+            sql_file.write_text("CREATE TABLE sample (id INTEGER PRIMARY KEY);", encoding="utf-8")
+            repo = SqliteRepository(str(Path(td) / "db.sqlite3"))
+            repo.connect()
+            try:
+                with patch.dict(os.environ, {"BSE_MIGRATIONS_DIR": str(Path(td) / "missing")}):
+                    with self.assertRaises(BseError) as raised:
+                        repo.migrate()
+                    self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
+
+                with patch.dict(os.environ, {"BSE_MIGRATIONS_DIR": str(mig_dir)}):
+                    self.assertEqual(repo.migrate(), ["0001_test"])
+                    sql_file.write_text("CREATE TABLE sample (id INTEGER PRIMARY KEY, x TEXT);", encoding="utf-8")
+                    with self.assertRaises(BseError) as raised:
+                        repo.migrate()
+                    self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
+                    with self.assertRaises(BseError) as raised:
+                        repo.check_schema()
+                    self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
+            finally:
+                repo.close()
+
+    def test_update_run_empty_and_statement_data_exists(self):
+        from bse.persistence.sqlite import SqliteRepository
+        with tempfile.TemporaryDirectory() as td:
+            repo = SqliteRepository(str(Path(td) / "db.sqlite3"))
+            repo.connect()
+            try:
+                repo.migrate()
+                repo.update_run("nonexistent", unknown_col="ignored")  # no updatable columns: no-op
+                self.assertFalse(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"]))
+                repo.insert_run({
+                    "run_id": "r1", "started_at": "2026-11-01T00:00:00Z", "environment": "dev",
+                    "app_version": "0.1.0", "profile_id": "p", "profile_version": "1",
+                    "region_code": "PT", "currency_code": "EUR", "settings_digest": "d",
+                    "hmac_key_id": "k1", "input_file_sha256": "s", "input_file_name": "f", "status": "COMPLETED",
+                })
+                repo.insert_statement({
+                    "statement_id": "s1", "run_id": "r1", "region_code": "PT", "currency_code": "EUR",
+                    "account_hash": "acc", "holder_hash": "hol", "hmac_key_id": "k1",
+                    "period_from": "2026-11-01", "period_to": "2026-11-30",
+                })
+                repo.insert_transaction({
+                    "statement_id": "s1", "row_no": 1, "movement_date": "2026-11-02",
+                    "value_date": "2026-11-02", "description": "desc", "amount_minor": -100,
+                    "ledger_balance_minor": 900, "pii_flag": 0, "row_fingerprint": "fp1", "source": "src",
+                })
+                self.assertTrue(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"]))
+                self.assertFalse(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp2"]))
+            finally:
+                repo.close()
+
+
 if __name__ == "__main__":
     unittest.main()

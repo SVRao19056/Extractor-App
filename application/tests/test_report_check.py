@@ -79,6 +79,52 @@ class ReportCheckTests(unittest.TestCase):
         with self.assertRaises(BseError):
             check_report(self.path)
 
+    def test_report_check_edge_cases(self):
+        # Corrupt / unreadable workbook
+        self.path.write_bytes(b"not-a-zip")
+        with self.assertRaises(BseError) as raised:
+            check_report(self.path)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Period tab missing Totals row
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws["A8"], ws["K8"] = "DATA MOV.", "Grocery"
+        wb.save(self.path)
+        with self.assertRaises(BseError) as raised:
+            check_report(self.path)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Rolling tab missing 'Total till date'
+        report(self.path)
+        wb = openpyxl.load_workbook(self.path)
+        wb["Rolling Income Expenditure"]["A6"] = "Other"
+        wb.save(self.path)
+        with self.assertRaises(BseError) as raised:
+            check_report(self.path)
+        self.assertEqual(raised.exception.code, "E-FILE-FORMAT")
+
+        # Non-numeric row skipped, blank line terminates unplaced, Income Deposited missing (SKIP),
+        # and monthly budget section with outline levels
+        report(self.path)
+        wb = openpyxl.load_workbook(self.path)
+        period = wb["Period"]
+        period.insert_rows(10)
+        period["A10"], period["F10"] = "Note", "not-a-number"
+        period["A13"] = "Totals"  # shifted down by 1 row
+        rolling = wb["Rolling Income Expenditure"]
+        rolling["A10"], rolling["D10"], rolling["F10"] = "Category", "Monthly", "Budget"
+        rolling["A11"], rolling["D11"], rolling["F11"] = "Grocery", 100, 100
+        rolling["A12"], rolling["D12"], rolling["F12"] = "Food", 60, 60
+        rolling.row_dimensions[12].outlineLevel = 1
+        rolling["A13"], rolling["D13"], rolling["F13"] = "Total", 100, 100
+        del wb["Income Deposited"]
+        wb.save(self.path)
+        results = dict((name, passed) for name, passed, _ in check_report(self.path))
+        self.assertIsNone(results["Income Deposited"])
+        self.assertTrue(results["Monthly budget total"])
+        self.assertTrue(results["No category is smaller than the sum of its sub-categories"])
+
 
 class VerifiedReportTests(unittest.TestCase):
     """The application must not report success for a report that does not reconcile."""

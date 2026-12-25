@@ -715,5 +715,248 @@ class StaticChecks(unittest.TestCase):
             self.assertNotRegex(text, r"traceback\.print|logging\.exception|print\(.*(_key\b|KEY)", f.name)
 
 
+class RemainingCoverageTests(Base):
+    def test_pipeline_helpers_and_error_branches(self):
+        from bse.pipeline import _after_success, _find_period, _ident, _move_private, _quarantine, _unique_terminal_name
+        self.assertEqual(_ident(12345.0), "12345")
+        e = self.make_env()
+        ctx = e.context()
+        self.assertEqual(_find_period([("no period here",)], ctx.profile, ctx.locale), ("", ""))
+        _after_success(e.tmp / "nonexistent.xlsx", e.settings(), "r1")
+        self.assertEqual(_unique_terminal_name(e.tmp, "x.xlsx", "r1"), "x.xlsx")
+        (e.tmp / "x.xlsx").write_bytes(b"x")
+        self.assertEqual(_unique_terminal_name(e.tmp, "x.xlsx", "r1"), "x.xlsx.r1")
+        src = e.tmp / "src.xlsx"
+        src.write_bytes(b"s")
+        with mock.patch("pathlib.Path.chmod", side_effect=OSError("no chmod")):
+            _move_private(src, e.tmp / "dst", "moved.xlsx")
+            _quarantine(e.tmp / "dst" / "moved.xlsx", e.quarantine, "r1", "E-FILE-FORMAT")
+
+        # Empty holder name rejected
+        e.workbook(holder="   ")
+        self.assertEqual(e.run("statement.xlsx").code, "E-LAYOUT-MISSING-LABEL")
+
+        # Header PII finding in branch_name
+        e2 = self.make_env()
+        e2.workbook()
+        import openpyxl
+        wb = openpyxl.load_workbook(e2.inbox / "statement.xlsx")
+        wb.active["A2"] = "Balcao joao.teste@example.pt"
+        wb.save(e2.inbox / "statement.xlsx")
+        r = e2.run("statement.xlsx")
+        self.assertEqual(r.status, "COMPLETED")
+        self.assertIn(("branch_name",), e2.sql("SELECT DISTINCT field_name FROM pii_finding WHERE field_name='branch_name'"))
+
+        # Period validation in reject mode
+        e3 = self.make_env()
+        cfg = e3.cfg / "settings" / "base.toml"
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace('period    = "warn"', 'period    = "reject"'), encoding="utf-8")
+        e3.workbook(txns=[("2026-10-01", "EARLY", -100)])
+        self.assertEqual(e3.run("statement.xlsx").code, "E-PERIOD")
+
+        # Quarantine OSError during rejected run is logged without crashing
+        e4 = self.make_env()
+        e4.workbook(currency="USD")
+        with mock.patch("bse.pipeline._quarantine", side_effect=OSError("ro fs")):
+            self.assertEqual(e4.run("statement.xlsx").code, "E-CURRENCY-MISMATCH")
+
+        # Internal error where finish() also fails still returns FAILED / E-INTERNAL
+        e5 = self.make_env()
+        e5.workbook()
+        with mock.patch("bse.pipeline.verify_headings", side_effect=RuntimeError("boom")), \
+             mock.patch.object(SqliteRepository, "update_run", side_effect=RuntimeError("db down")):
+            res = e5.run("statement.xlsx")
+            self.assertEqual((res.status, res.code, res.exit_code), ("FAILED", "E-INTERNAL", 1))
+
+    def test_audit_edge_cases(self):
+        from bse.audit import current_actor
+        with mock.patch("bse.audit.getpass.getuser", side_effect=RuntimeError("no user")):
+            self.assertEqual(current_actor(), "unknown")
+        e = self.make_env()
+        repo = open_repository(e.settings().database)
+        self.addCleanup(repo.close)
+        logger = AuditLogger(repo, load_keys(e.environ).audit_key)
+        with self.assertRaises(ValueError):
+            logger.event("NO_SUCH_EVENT", "r1")
+        with mock.patch.object(repo, "audit_insert", side_effect=BseError("E-DB-WRITE")):
+            with self.assertRaises(BseError):
+                logger.event("RUN_DRY", "r1")
+        con = sqlite3.connect(e.db)
+        con.execute("INSERT INTO audit_event (event_ts,run_id,actor,event_type,detail_json,prev_hash,event_hash) "
+                    "VALUES ('2026-01-01T00:00:00Z','r','a','RUN_DRY','{not-json','0','0')")
+        con.commit()
+        con.close()
+        self.assertEqual(logger.verify_chain(), (1, 1))
+
+    def test_settings_and_context_validation_edges(self):
+        from bse.context import _date_formats_ok, build_context
+        from bse.settings import _check_keys, _decode_key, _validate, read_toml
+        from bse.errors import BseError
+        e = self.make_env()
+        # read_toml edges
+        self.assertEqual(read_toml(e.tmp / "absent.toml", must_exist=False), {})
+        big = e.tmp / "big.toml"
+        big.write_bytes(b"a" * 1_048_577)
+        with self.assertRaises(BseError) as cm:
+            read_toml(big)
+        self.assertEqual(cm.exception.code, "E-CFG-FILE-PERMS")
+        bad_toml = e.tmp / "bad.toml"
+        bad_toml.write_text("[broken", encoding="utf-8")
+        with self.assertRaises(BseError) as cm:
+            read_toml(bad_toml)
+        self.assertEqual(cm.exception.code, "E-CFG-MISSING")
+        bad_ver = e.tmp / "badver.toml"
+        bad_ver.write_text("schema_version = 2\n", encoding="utf-8")
+        with self.assertRaises(BseError) as cm:
+            read_toml(bad_ver)
+        self.assertEqual(cm.exception.code, "E-CFG-UNKNOWN-KEY")
+
+        with self.assertRaises(BseError) as cm:
+            _check_keys({"environment": {"unknown": 1}}, {"environment": frozenset({"name"})}, "base")
+        self.assertEqual(cm.exception.code, "E-CFG-UNKNOWN-KEY")
+
+        with self.assertRaises(BseError) as cm:
+            _decode_key("!!!not-base64!!!", "BSE_HMAC_KEY")
+        self.assertEqual(cm.exception.code, "E-KEY-WEAK")
+
+        def valid_cfg():
+            return {
+                "environment": {"name": "dev"},
+                "database": {"driver": "sqlite", "path": "x.db"},
+                "files": {"inbox": "i", "quarantine": "q", "after_success": "keep"},
+                "reports": {"directory": "r", "folder": "bse"},
+                "watcher": {"poll_seconds": 5},
+                "pii": {"action": "redact", "allow_flag_only": True, "seed_min_part_len": 2},
+                "logging": {"level": "INFO"},
+                "validation": {"reconcile": "warn", "period": "warn"},
+                "hashing": {"token_hex_len": 12},
+                "limits": {k: 10 for k in ("max_file_bytes", "max_uncompressed_bytes", "max_zip_entries",
+                                           "max_compression_ratio", "max_rows", "max_columns",
+                                           "max_cell_chars", "max_description_chars")},
+            }
+
+        mutations = [
+            lambda c: c["environment"].update(name="prod"),
+            lambda c: c["database"].update(path=""),
+            lambda c: c.update(database={"driver": "postgres", "host": ""}),
+            lambda c: c.update(database={"driver": "mysql"}),
+            lambda c: c["files"].update(inbox=""),
+            lambda c: c["files"].update(after_success="move"),
+            lambda c: c["files"].update(after_success="archive"),
+            lambda c: c["reports"].update(folder=""),
+            lambda c: c["reports"].update(folder="../bad"),
+            lambda c: c["pii"].update(action="ignore"),
+            lambda c: c["pii"].update(seed_min_part_len=1),
+            lambda c: c["logging"].update(level="TRACE"),
+            lambda c: c["validation"].update(reconcile="ignore"),
+            lambda c: c["hashing"].update(token_hex_len=4),
+            lambda c: c["limits"].update(max_rows=0),
+        ]
+        for mutate in mutations:
+            cfg = valid_cfg()
+            mutate(cfg)
+            with self.assertRaises(BseError):
+                _validate(cfg, "dev")
+
+        # load_settings missing source.* and invalid banks.names
+        e.user.write_text('schema_version = 1\n[source]\nregion = "PT"\ncurrency = "EUR"\n', encoding="utf-8")
+        e.user.chmod(0o600)
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-MISSING")
+
+        e.user.write_text('schema_version = 1\n[source]\nregion = "PT"\ncurrency = "EUR"\nprofile = "pt_montepio_v1"\n'
+                          '[banks]\nnames = [""]\n', encoding="utf-8")
+        e.user.chmod(0o600)
+        with self.assertRaises(BseError) as cm:
+            e.settings()
+        self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
+
+        # context validation edges
+        with self.assertRaises(BseError):
+            _date_formats_ok(["%d/%m/%y"], True)
+        with self.assertRaises(BseError):
+            _date_formats_ok(["%m/%d/%Y"], True)
+        e2 = self.make_env(currency="12")
+        with self.assertRaises(BseError) as cm:
+            build_context(e2.settings())
+        self.assertEqual(cm.exception.code, "E-CFG-CURRENCY-UNKNOWN")
+
+        e3 = self.make_env(extra_user='[source.overrides]\ndecimal_separator = "."\nthousands_separators = [","]')
+        prof = e3.cfg / "profiles" / "pt_montepio_v1.toml"
+        prof.write_text(prof.read_text(encoding="utf-8").replace("allow_locale_override = false",
+                                                                 "allow_locale_override = true"), encoding="utf-8")
+        self.assertEqual(build_context(e3.settings()).locale.decimal_separator, ".")
+
+        prof.write_text(prof.read_text(encoding="utf-8").replace('decimal_separator    = ","',
+                                                                 'decimal_separator    = "."'), encoding="utf-8")
+        e4 = self.make_env()
+        (e4.cfg / "profiles" / "pt_montepio_v1.toml").write_text(prof.read_text(encoding="utf-8"), encoding="utf-8")
+        with self.assertRaises(BseError) as cm:
+            build_context(e4.settings())
+        self.assertEqual(cm.exception.code, "E-CFG-LOCALE-AMBIGUOUS")
+
+        e5 = self.make_env()
+        p5 = e5.cfg / "profiles" / "pt_montepio_v1.toml"
+        p5.write_text(p5.read_text(encoding="utf-8").replace('row_order  = "asc"',
+                                                             'row_order  = "sideways"'), encoding="utf-8")
+        with self.assertRaises(BseError) as cm:
+            build_context(e5.settings())
+        self.assertEqual(cm.exception.code, "E-CFG-PROFILE-MISMATCH")
+
+        e6 = self.make_env()
+        r6 = e6.cfg / "regions" / "PT.toml"
+        r6.write_text(r6.read_text(encoding="utf-8").replace('code = "PT"', 'code = "ES"'), encoding="utf-8")
+        with self.assertRaises(BseError) as cm:
+            build_context(e6.settings())
+        self.assertEqual(cm.exception.code, "E-CFG-REGION-UNSUPPORTED")
+
+    def test_parsing_header_table_validation_and_errors(self):
+        from datetime import date
+        from bse.parsing.header_block import extract_header_block
+        from bse.parsing.table import RawTxn, parse_table, verify_headings
+        from bse.validation import reconcile
+        e = self.make_env()
+        ctx = e.context()
+
+        with self.assertRaises(BseError) as cm:
+            extract_header_block([["only one row"]], ctx.profile)
+        self.assertEqual(cm.exception.code, "E-LAYOUT-MISSING-LABEL")
+
+        rows = [["Balcão", "Extra Label", "Balcão", "Moeda", "Nª Conta"],
+                ["L", "x", "L2", "EUR", "1"],
+                ["Nome 1º Titular", "Movimentos"],
+                ["H", "De 2026-11-15 a 2026-11-24"],
+                ["Saldo Contabilístico"], ["10,00"], [], []]
+        with self.assertRaises(BseError) as cm:
+            extract_header_block(rows, ctx.profile)
+        self.assertEqual(cm.exception.code, "E-LAYOUT-HEADER-MISMATCH")
+
+        rows[0][2] = "Other"
+        rows[5][0] = ""
+        with self.assertRaises(BseError) as cm:
+            extract_header_block(rows, ctx.profile)
+        self.assertEqual(cm.exception.code, "E-LAYOUT-MISSING-LABEL")
+
+        with self.assertRaises(BseError) as cm:
+            verify_headings([["short"]], ctx)
+        self.assertEqual(cm.exception.code, "E-LAYOUT-HEADER-MISMATCH")
+
+        header_only = rows[:8] + [HEADINGS]
+        with self.assertRaises(BseError) as cm:
+            parse_table(header_only, ctx, 200)
+        self.assertEqual(cm.exception.code, "E-LAYOUT-NO-DATA")
+
+        txns, numeric = parse_table(header_only + [[date(2026, 11, 16), date(2026, 11, 16), "D", -1.5, 98.5]],
+                                    ctx, 200)
+        self.assertEqual((len(txns), numeric), (1, 2))
+
+        desc_rows = [RawTxn(1, date(2026, 11, 2), date(2026, 11, 2), "a", -100, 900),
+                     RawTxn(2, date(2026, 11, 1), date(2026, 11, 1), "b", 1000, 1000)]
+        self.assertEqual(reconcile(desc_rows, "desc"), 0)
+
+        self.assertFalse(BseError("E-UNKNOWN").quarantine)
+
+
 if __name__ == "__main__":
     unittest.main()

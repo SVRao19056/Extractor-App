@@ -85,6 +85,17 @@ class TitleTests(unittest.TestCase):
         headings.write(ws, period, False)
         self.assertEqual([f"Rules: {period}", "Keyword"], [c.value for c in ws["A"]])
 
+    def test_heading_shift_moves_merged_ranges(self):
+        ws = openpyxl.Workbook().active
+        ws.title = "Merged"
+        ws["A1"], ws["A2"] = "Title", "Header"
+        ws.merge_cells("A2:C2")
+        period = "1 Dec 2026 to 2 Dec 2026"
+        headings.write(ws, period, False)
+        self.assertIn("A3:C3", {str(r) for r in ws.merged_cells.ranges})
+        headings.remove_added(ws)
+        self.assertIn("A2:C2", {str(r) for r in ws.merged_cells.ranges})
+
 
 if __name__ == "__main__":
     unittest.main()

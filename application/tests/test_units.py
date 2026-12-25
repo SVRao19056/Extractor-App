@@ -73,6 +73,10 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
         self.assertEqual(parse_money(8.99, 2, PT), 899)
         self.assertEqual(code(parse_money, 8.995, 2, PT), "E-PARSE-PRECISION")
         self.assertEqual(code(parse_money, True, 2, PT), "E-PARSE-MONEY")
+        self.assertEqual(code(parse_money, ["bad"], 2, PT), "E-PARSE-MONEY")
+        trailing = LocaleRules("en-US", ".", (",",), ("trailing_minus",), ("%Y-%m-%d",), False, "UTC")
+        self.assertEqual(parse_money("12.34-", 2, trailing), -1234)
+        self.assertEqual(parse_money("+12.34", 2, trailing), 1234)
 
 
 class DateTests(unittest.TestCase):
@@ -87,24 +91,38 @@ class DateTests(unittest.TestCase):
 
     def test_period(self):
         from datetime import date
+        from bse.parsing.dates import parse_local_datetime
         rx = r"De\s+(\d{4}-\d{2}-\d{2})\s+a\s+(\d{4}-\d{2}-\d{2})"
+        self.assertEqual(parse_date(date(2026, 11, 15), PT), date(2026, 11, 15))
+        self.assertEqual(code(parse_date, 12345, PT), "E-PARSE-DATE")
+        self.assertEqual(parse_local_datetime("2026-11-15 11:30:00", PT), "2026-11-15 11:30:00")
+        self.assertEqual(parse_local_datetime("15/11/2026 09:05", PT), "2026-11-15 09:05:00")
+        self.assertEqual(code(parse_local_datetime, 12345, PT), "E-PARSE-DATE")
+        self.assertEqual(code(parse_local_datetime, "not-a-datetime", PT), "E-PARSE-DATE")
         self.assertEqual(parse_period("De 2026-11-15 a 2026-11-24", rx, PT), (date(2026, 11, 15), date(2026, 11, 24)))
         self.assertEqual(code(parse_period, "De 2026-11-24 a 2026-11-15", rx, PT), "E-PARSE-DATE")
         self.assertEqual(code(parse_period, "nothing", rx, PT), "E-PARSE-DATE")
+        self.assertEqual(code(parse_period, None, rx, PT), "E-PARSE-DATE")
 
 
 class ChecksumTests(unittest.TestCase):  # public example numbers
     def test_known_values(self):
         self.assertTrue(checksums.nif_ok("999999990"))
         self.assertFalse(checksums.nif_ok("999999991"))
+        self.assertFalse(checksums.nif_ok("1234"))
         self.assertTrue(checksums.nif_ok("123456789"))
         self.assertTrue(checksums.nib_ok("000201231234567890154"))
         self.assertFalse(checksums.nib_ok("000201231234567890155"))
+        self.assertFalse(checksums.nib_ok("123"))
         self.assertTrue(checksums.iban_ok("PT50000201231234567890154"))
         self.assertTrue(checksums.iban_ok("PT50 0002 0123 1234 5678 9015 4"))
         self.assertFalse(checksums.iban_ok("PT51000201231234567890154"))
+        self.assertFalse(checksums.iban_ok("BAD"))
         self.assertTrue(checksums.luhn_ok("4111111111111111"))
         self.assertFalse(checksums.luhn_ok("4111111111111112"))
+        self.assertFalse(checksums.luhn_ok("123"))
+        self.assertTrue(PiiHasher.equal("abc", "abc"))
+        self.assertFalse(PiiHasher.equal("abc", "abd"))
 
 
 class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
@@ -248,6 +266,49 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         rules = builtin_rules() + region_rules(pack)
         out = PiiScanner(rules, self.hasher).scan("TRF. FULANO DE TAL")
         self.assertTrue(out.text.startswith("TRF. [PII:PERSON_NAME:"))
+
+    def test_rules_and_scanner_edge_cases(self):
+        import subprocess
+        from bse.privacy.rules import _probe_regexes, user_rules
+        self.assertEqual(PiiScanner([], self.hasher).scan("").text, "")
+        empty_wl = WordListRule("USR-EMPTY", "CUSTOM", "user", "flag", PRIORITY["user_word"], ["  "])
+        self.assertEqual(empty_wl.find("hello", "hello"), [])
+        self.assertEqual(user_rules(None), [])
+
+        with self.assertRaises(BseError) as cm:
+            region_rules([{"id": "R1", "category": "INVALID", "type": "regex", "pattern": "x"}])
+        self.assertEqual(cm.exception.code, "E-PII-RULE-INVALID")
+        with self.assertRaises(BseError) as cm:
+            region_rules([{"id": "R1", "category": "CUSTOM", "type": "unknown"}])
+        self.assertEqual(cm.exception.code, "E-PII-RULE-INVALID")
+
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "rules.toml")
+            from pathlib import Path
+            path = Path(p)
+            for body, expected in (
+                ('schema_version = 1\n[extra]\nx = 1\n', "E-CFG-UNKNOWN-KEY"),
+                ('schema_version = 1\n' + '\n'.join(
+                    f'[[regex]]\nid = "USR-R{i}"\npattern = "a"' for i in range(101)), "E-PII-RULE-INVALID"),
+                ('schema_version = 1\n[[regex]]\nid = "BAD"\npattern = "a"\n', "E-PII-RULE-INVALID"),
+                ('schema_version = 1\n[[regex]]\nid = "USR-F"\npattern = "a"\nflags = ["NOPE"]\n', "E-PII-RULE-INVALID"),
+            ):
+                path.write_text(body, encoding="utf-8")
+                path.chmod(0o600)
+                with self.assertRaises(BseError) as cm:
+                    user_rules(path)
+                self.assertEqual(cm.exception.code, expected)
+
+        with patch("bse.privacy.rules.subprocess.run", side_effect=subprocess.TimeoutExpired("py", 5, output=b"")):
+            with self.assertRaises(BseError) as cm:
+                _probe_regexes([("USR-SLOW", "a", 0)])
+            self.assertEqual(cm.exception.code, "E-PII-RULE-UNSAFE")
+
+        with patch("bse.privacy.rules.subprocess.run",
+                   return_value=SimpleNamespace(stdout="USR-SLOW slow\n")):
+            with self.assertRaises(BseError) as cm:
+                _probe_regexes([("USR-SLOW", "a", 0)])
+            self.assertEqual(cm.exception.code, "E-PII-RULE-UNSAFE")
 
 
 class CliTests(unittest.TestCase):
@@ -403,6 +464,166 @@ class CliTests(unittest.TestCase):
         with patch.object(cli, "cmd_audit_verify", return_value=0) as command:
             self.assertEqual(cli.main(["audit", "verify"]), 0)
             command.assert_called_once()
+
+    def test_cli_additional_commands_and_error_paths(self):
+        import bse.cli as cli
+        from pathlib import Path
+        from helpers import Env
+
+        env = Env()
+        self.addCleanup(env.cleanup)
+        env.migrate()
+        settings = env.settings()
+        ctx = env.context(settings)
+        with patch.object(cli, "_load", return_value=settings), patch.dict(os.environ, env.environ):
+            # cmd_extract run_extract BseError
+            args = SimpleNamespace(env="dev", user_settings=None, file="x.xlsx", dry_run=True, bank=None)
+            with patch.object(cli, "run_extract", side_effect=BseError("E-FILE-PATH")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_extract(args), 3)
+
+            # cmd_watch KeyboardInterrupt and BseError
+            wargs = SimpleNamespace(env="dev", user_settings=None, poll_seconds=5, bank=None)
+            with patch.object(cli, "watch_inbox", side_effect=KeyboardInterrupt), patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_watch(wargs), 0)
+            with patch.object(cli, "watch_inbox", side_effect=BseError("E-CFG-NOT-ALLOWED")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_watch(wargs), 2)
+
+            # cmd_settings_validate and cmd_settings_show BseError
+            sargs = SimpleNamespace(env="dev", user_settings=None)
+            with patch.object(cli, "_load", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_settings_validate(sargs), 2)
+                self.assertEqual(cli.cmd_settings_show(sargs), 2)
+
+            # cmd_db_migrate postgres migrator credentials & BseError
+            pg_settings = SimpleNamespace(database={"driver": "postgres", "host": "h", "dbname": "d", "user": "u"},
+                                          logging={"level": "INFO"}, banks=("Montepio",))
+            pg_repo = Mock()
+            pg_repo.migrate.return_value = []
+            with patch.object(cli, "_load", return_value=pg_settings), \
+                 patch.dict(os.environ, {"BSE_DB_MIGRATOR_USER": "mig", "BSE_DB_MIGRATOR_PASSWORD": "pw"}), \
+                 patch.object(cli, "open_repository", return_value=pg_repo) as open_repo, \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_db_migrate(sargs), 0)
+                self.assertEqual(open_repo.call_args.args[0]["user"], "mig")
+            with patch.object(cli, "_load", side_effect=BseError("E-DB-CONNECT")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_db_migrate(sargs), 4)
+
+            # cmd_db_backfill_source (sqlite, postgres migrator, BseError)
+            bargs = SimpleNamespace(env="dev", user_settings=None, bank="Montepio")
+            out = io.StringIO()
+            with patch("sys.stdout", out):
+                self.assertEqual(cli.cmd_db_backfill_source(bargs), 0)
+            self.assertIn("source set on 0 transactions", out.getvalue())
+
+            pg_repo._execute.return_value = [(2,)]
+            with patch.object(cli, "_load", return_value=pg_settings), \
+                 patch.dict(os.environ, {"BSE_DB_MIGRATOR_USER": "mig", "BSE_DB_MIGRATOR_PASSWORD": "pw"}), \
+                 patch.object(cli, "open_repository", return_value=pg_repo), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_db_backfill_source(bargs), 0)
+            with patch.object(cli, "_load", side_effect=BseError("E-CFG-BANK")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_db_backfill_source(bargs), 2)
+
+            # _bank_names with and without keys
+            self.assertEqual(len(cli._bank_names(settings)), 1)
+            with patch.object(cli, "load_keys", side_effect=BseError("E-KEY-MISSING")):
+                self.assertEqual(cli._bank_names(settings), {})
+
+            # cmd_report_place success, missing file, OSError
+            src = env.tmp / "rep.xlsx"
+            src.write_bytes(b"data")
+            rdir = env.tmp / "reports"
+            settings.reports["directory"] = str(rdir)
+            settings.reports["folder"] = "bse"
+            pargs = SimpleNamespace(env="dev", user_settings=None, file=str(src))
+            out = io.StringIO()
+            with patch("sys.stdout", out):
+                self.assertEqual(cli.cmd_report_place(pargs), 0)
+            self.assertIn("report placed:", out.getvalue())
+            pargs.file = str(env.tmp / "nope.xlsx")
+            with patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_place(pargs), 3)
+            pargs.file = str(src)
+            with patch.object(cli.shutil, "copy2", side_effect=OSError("disk")), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_place(pargs), 3)
+
+            # cmd_report_verify pass/skip/fail/BseError
+            vargs = SimpleNamespace(file="r.xlsx", all_transactions=False)
+            with patch.object(cli, "check_report", return_value=[("a", True, "ok"), ("b", None, "skip")]), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_report_verify(vargs), 0)
+            with patch.object(cli, "check_report", return_value=[("a", False, "bad")]), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_report_verify(vargs), 1)
+            with patch.object(cli, "check_report", side_effect=BseError("E-FILE-FORMAT")), \
+                 patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_verify(vargs), 3)
+
+            # cmd_report_generate missing template, no transactions, success w/ unmatched, failed check, OSError
+            gargs = SimpleNamespace(env="dev", user_settings=None, template=str(env.tmp / "missing.xlsx"),
+                                    date_from=None, date_to=None, plan=None)
+            with patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_generate(gargs), 3)
+            tpl = env.tmp / "tpl.xlsx"
+            tpl.write_bytes(b"tpl")
+            gargs.template = str(tpl)
+            with patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_generate(gargs), 3)
+            fake_target = rdir / "bse" / "Dec.xlsx"
+            fake_target.parent.mkdir(parents=True, exist_ok=True)
+            with patch.object(cli, "statement_range", return_value=(1, "2026-11-16", "2026-11-16")), \
+                 patch("sys.stdout", io.StringIO()) as out:
+                def keep_unmatched(_db, _tpl, target, _df, _dt, unmatched_path, *_a, **_kw):
+                    unmatched_path.write_bytes(b"u")
+                    return (target, [("c1", True, "ok")])
+                with patch.object(cli, "create_verified_report", side_effect=keep_unmatched):
+                    self.assertEqual(cli.cmd_report_generate(gargs), 0)
+                self.assertIn("unmatched items:", out.getvalue())
+            with patch.object(cli, "statement_range", return_value=(1, "2026-11-16", "2026-11-16")), \
+                 patch.object(cli, "create_verified_report", return_value=(fake_target, [("c1", False, "bad")])), \
+                 patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_generate(gargs), 1)
+            with patch.object(cli, "statement_range", side_effect=OSError("io")), \
+                 patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_report_generate(gargs), 3)
+
+            # cmd_mapping, cmd_exclude, _with_repo BseError
+            margs = SimpleNamespace(env="dev", user_settings=None, sub="seed", file="m.xlsx")
+            with patch.object(cli, "seed_from_workbook", return_value={"master": 1}), \
+                 patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_mapping(margs), 0)
+            with patch.object(cli, "seed_from_workbook", side_effect=BseError("E-FILE-FORMAT")), \
+                 patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_mapping(margs), 3)
+            with patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_exclude(SimpleNamespace(env="dev", user_settings=None, category="Cash")), 0)
+            with patch.object(cli, "_budget_context", side_effect=BseError("E-DB-SCHEMA")), \
+                 patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_exclude(SimpleNamespace(env="dev", user_settings=None, category="Cash")), 4)
+                self.assertEqual(cli._with_repo(SimpleNamespace(env="dev", user_settings=None), lambda _r: None), 4)
+
+            # cmd_budget import, category missing, income change amount/no-args, unsupported action
+            import test_budget
+            bfile = test_budget.workbook(env.tmp / "b.xlsx")
+            out = io.StringIO()
+            with patch("sys.stdout", out):
+                self.assertEqual(cli.cmd_budget(SimpleNamespace(
+                    env="dev", user_settings=None, budget_kind="import", budget_action="import",
+                    file=str(bfile), replace=True)), 0)
+            self.assertIn("plans=2", out.getvalue())
+            with patch("sys.stderr", io.StringIO()):
+                self.assertEqual(cli.cmd_budget(SimpleNamespace(
+                    env="dev", user_settings=None, budget_kind="item", budget_action="add",
+                    description="x", major="No", minor="No", frequency="Monthly", amount="10")), 1)
+                self.assertEqual(cli.cmd_budget(SimpleNamespace(
+                    env="dev", user_settings=None, budget_kind="income", budget_action="change",
+                    id=1, description=None, amount=None)), 1)
+                self.assertEqual(cli.cmd_budget(SimpleNamespace(
+                    env="dev", user_settings=None, budget_kind="other", budget_action="other")), 1)
+            with patch("sys.stdout", io.StringIO()):
+                self.assertEqual(cli.cmd_budget(SimpleNamespace(
+                    env="dev", user_settings=None, budget_kind="income", budget_action="change",
+                    id=1, description=None, amount="12.34")), 0)
 
 
 if __name__ == "__main__":

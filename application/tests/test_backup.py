@@ -34,6 +34,12 @@ class BackupTests(unittest.TestCase):
     def test_nothing_to_copy(self):
         self.assertIsNone(backup_database({"driver": "sqlite", "path": str(self.env.tmp / "none.db")}, "x"))
 
+    def test_non_sqlite_warns_and_returns_none(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertIsNone(backup_database({"driver": "postgres", "host": "localhost"}, "x"))
+        self.assertIn("automatic backup covers SQLite only", buf.getvalue())
+
     def test_failed_copy_raises_and_leaves_no_file(self):
         broken = self.env.tmp / "broken.sqlite3"
         broken.write_bytes(b"not a database" * 100)
