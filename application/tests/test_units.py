@@ -37,12 +37,14 @@ def code(fn, *a, **kw):
 
 
 class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
+    # Verifies Portuguese decimal/thousands formats parse into exact integer minor units.
     def test_portuguese_table(self):
         for text, minor in [("-8,99", -899), ("660,04", 66004), ("1.234,50", 123450), ("1 234,50", 123450),
                             ("1\u00a0234,50", 123450), ("0,00", 0), ("12", 1200), ("-1.234.567,89", -123456789),
                             ("5,5", 550)]:
             self.assertEqual(parse_money(text, 2, PT), minor, text)
 
+    # Verifies wrong separators, excess decimals, invalid grouping, blank, non-ASCII digits and optional None handling.
     def test_rejections(self):
         self.assertEqual(code(parse_money, "1,234.50", 2, PT), "E-PARSE-MONEY")
         self.assertEqual(code(parse_money, "12,345", 2, PT), "E-PARSE-PRECISION")
@@ -53,6 +55,7 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
         self.assertEqual(code(parse_money, "\u0661\u0662\u0663,00", 2, PT), "E-PARSE-MONEY")  # non-ASCII digits
         self.assertIsNone(parse_money(None, 2, PT, optional=True))
 
+    # Verifies parse_money error messages include field/row context without echoing the raw secret cell value.
     def test_error_message_never_echoes_value(self):
         try:
             parse_money("SECRET-VALUE 9", 2, PT, field="amount", row=12)
@@ -60,6 +63,7 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
             self.assertNotIn("SECRET", str(e))
             self.assertIn("amount row 12", str(e))
 
+    # Verifies US locale formatting, parentheses negatives and zero-exponent currencies (e.g. JPY).
     def test_other_locale_and_currency_exponent(self):
         self.assertEqual(parse_money("1,234.50", 2, US), 123450)
         self.assertEqual(parse_money("(8.99)", 2, US), -899)
@@ -67,6 +71,7 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
         self.assertEqual(parse_money("1,234", 0, US), 1234)            # JPY has no minor unit
         self.assertEqual(code(parse_money, "1,234.5", 0, US), "E-PARSE-PRECISION")
 
+    # Verifies int, Decimal, float, bool/list rejection, trailing minus and leading plus money inputs.
     def test_numeric_cells(self):
         self.assertEqual(parse_money(12, 2, PT), 1200)
         self.assertEqual(parse_money(Decimal("1.50"), 2, PT), 150)
@@ -80,6 +85,7 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
 
 
 class DateTests(unittest.TestCase):
+    # Verifies parse_date handles locale strings and midnight datetimes while rejecting non-zero times and bad dates.
     def test_dates(self):
         from datetime import datetime, date
         self.assertEqual(parse_date("2026-11-15", PT), date(2026, 11, 15))
@@ -89,6 +95,7 @@ class DateTests(unittest.TestCase):
         self.assertEqual(code(parse_date, "15.11.2026", PT), "E-PARSE-DATE")
         self.assertEqual(code(parse_date, "2026-13-01", PT), "E-PARSE-DATE")
 
+    # Verifies parse_date passthrough/type errors, parse_local_datetime parsing/errors and parse_period validation.
     def test_period(self):
         from datetime import date
         from bse.parsing.dates import parse_local_datetime
@@ -106,6 +113,7 @@ class DateTests(unittest.TestCase):
 
 
 class ChecksumTests(unittest.TestCase):  # public example numbers
+    # Verifies NIF, NIB, IBAN and Luhn checksum validators plus PiiHasher.equal constant-time comparison.
     def test_known_values(self):
         self.assertTrue(checksums.nif_ok("999999990"))
         self.assertFalse(checksums.nif_ok("999999991"))
@@ -129,6 +137,7 @@ class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
     def setUp(self):
         self.h = PiiHasher(base64.urlsafe_b64decode(key(1) + "="), "k1")
 
+    # Verifies hash_field normalises whitespace/case/account separators and separates domains.
     def test_deterministic_normalised_and_domain_separated(self):
         a = self.h.hash_field("holder_name", "Maria  Teste Silva")
         self.assertEqual(a, self.h.hash_field("holder_name", " maria teste silva "))
@@ -137,15 +146,18 @@ class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
         self.assertEqual(self.h.hash_field("account_number", "00112 233-445"),
                          self.h.hash_field("account_number", "00112233445"))
 
+    # Verifies different keys yield different hashes and keys shorter than 32 bytes raise ValueError.
     def test_key_changes_hash_and_short_key_refused(self):
         other = PiiHasher(base64.urlsafe_b64decode(key(9) + "="), "k2")
         self.assertNotEqual(self.h.hash_field("holder_name", "x"), other.hash_field("holder_name", "x"))
         with self.assertRaises(ValueError):
             PiiHasher(b"short", "k")
 
+    # Verifies PiiHasher.__repr__ does not leak raw key material.
     def test_repr_hides_key(self):
         self.assertNotIn("key=", repr(self.h).replace("key_id=", ""))
 
+    # Verifies hash_field matches a hand-computed HMAC-SHA256 known vector.
     def test_hmac_known_vector(self):
         import hmac, hashlib
         k = b"k" * 32
@@ -170,6 +182,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
     def cats(self, r):
         return sorted(f.category for f in r.findings)
 
+    # Verifies built-in and PT region detectors classify NIF, IBAN, NIB, PAN, email, phone, postcode and trip IDs.
     def test_detectors(self):
         cases = {
             "PAGAMENTO NIF 123456789": ["TAX_ID"],
@@ -189,6 +202,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         for text, expected in cases.items():
             self.assertEqual(self.cats(self.scan(text)), expected, text)
 
+    # Verifies PT-NIF accepts personal prefixes 1-3 with valid checksum and flags invalid checksums weakly.
     def test_pt_nif_rule_personal_prefixes_and_checksum(self):
         cases = {
             "NIF 100000002": ["TAX_ID"],  # valid checksum and personal prefix 1
@@ -199,10 +213,12 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         for text, expected in cases.items():
             self.assertEqual(self.cats(self.scan(text)), expected, text)
 
+    # Verifies company NIF prefix 9 is not classified as personal TAX_ID.
     def test_pt_nif_rule_does_not_treat_non_personal_prefix_as_personal(self):
         r = self.scan("NIF 999999990")
         self.assertNotIn("TAX_ID", self.cats(r))
 
+    # Verifies a valid personal NIF is redacted using rule PT-NIF with action 'redact'.
     def test_pt_nif_rule_redacts_valid_personal_nif(self):
         r = self.scan("PAGAMENTO NIF 100000002")
         self.assertNotIn("100000002", r.text)
@@ -211,6 +227,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         self.assertEqual(nif_findings[0].rule_id, "PT-NIF")
         self.assertEqual(nif_findings[0].action, "redact")
 
+    # Verifies redaction replaces matched text with a typed token and Finding stores no original match text.
     def test_redaction_replaces_value_with_token_and_hides_original(self):
         r = self.scan("PAGAMENTO NIF 123456789 OK")
         self.assertNotIn("123456789", r.text)
@@ -218,12 +235,14 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         for f in r.findings:
             self.assertFalse(hasattr(f, "text") or hasattr(f, "value"))   # findings never hold the match
 
+    # Verifies identical PII produces identical tokens while weak matches remain unredacted in flag mode.
     def test_same_value_same_token_different_value_different_token(self):
         a = self.scan("NIF 123456789").text
         b = self.scan("OUTRO 123456789").text
         self.assertEqual(a.split("NIF ")[1], b.split("OUTRO ")[1])
         self.assertEqual(self.scan("NIF 123456788").text, "NIF 123456788")   # weak match is flagged, not redacted
 
+    # Verifies header-seeded holder name and account number redact whole-word, case/accent-folded occurrences.
     def test_header_seeds(self):
         r = self.scan("TRF. MARIA TESTE SILVA", seeds=True)
         self.assertNotIn("MARIA", r.text)
@@ -234,6 +253,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         r3 = self.scan("DEBITO 00112233445 CONTA", seeds=True)
         self.assertNotIn("00112233445", r3.text)
 
+    # Verifies custom user word-list and regex rules apply without code changes.
     def test_user_word_and_regex_without_code_change(self):   # AC-07
         words = WordListRule("USR-W", "PERSON_NAME", "user", "redact", PRIORITY["user_word"], ["JOÃO EXEMPLO"])
         r = self.scan("TRF joao exemplo", extra=[words])
@@ -243,20 +263,24 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         self.assertEqual(r.findings[0].action, "flag")
         self.assertIn("REF 123456", r.text)                         # flag only: text untouched
 
+    # Verifies global flag-only action leaves text unchanged and emits no replacement token.
     def test_global_flag_only_changes_nothing_in_text(self):
         r = self.scan("NIF 123456789", action="flag")
         self.assertEqual(r.text, "NIF 123456789")
         self.assertEqual(r.findings[0].action, "flag")
         self.assertIsNone(r.findings[0].token)
 
+    # Verifies overlapping matches resolve to the single longest span (IBAN beats NIB/digits/NIF).
     def test_longest_span_wins(self):
         r = self.scan("TRF PT50000201231234567890154")
         self.assertEqual(len(r.findings), 1)                        # not also NIB, digits, NIF
 
+    # Verifies Unicode folding preserves string length so span offsets stay aligned with original text.
     def test_fold_is_length_preserving(self):
         for s in ["ÇÃO İstanbul ß ªº", "MARIA", "Ǆ"]:
             self.assertEqual(len(fold(s)), len(s))
 
+    # Verifies PT-TRANSFER-COUNTERPARTY is disabled by default and redacts counterparty names when enabled.
     def test_counterparty_rule_is_off_by_default_and_works_when_enabled(self):
         self.assertEqual(self.cats(self.scan("TRF. FULANO DE TAL")), [])
         pack = read_toml(PROJECT / "regions" / "PT.toml")["rule"]
@@ -267,6 +291,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         out = PiiScanner(rules, self.hasher).scan("TRF. FULANO DE TAL")
         self.assertTrue(out.text.startswith("TRF. [PII:PERSON_NAME:"))
 
+    # Verifies empty input/word list, invalid region/user rules, >100 regex limit and regex timeout/slow probes.
     def test_rules_and_scanner_edge_cases(self):
         import subprocess
         from bse.privacy.rules import _probe_regexes, user_rules
@@ -312,6 +337,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
 
 
 class CliTests(unittest.TestCase):
+    # Verifies CLI _report formats rejected errors to stderr and _load configures logging from settings.
     def test_report_and_load(self):
         import bse.cli as cli
         err = BseError("E-CFG-MISSING", "missing")
@@ -327,6 +353,7 @@ class CliTests(unittest.TestCase):
         load.assert_called_once_with(env="dev", user_path="/tmp/user.toml")
         configure.assert_called_once_with("DEBUG")
 
+    # Verifies cmd_extract handles success, settings load errors and context build errors.
     def test_extract_success_and_errors(self):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None, file="statement.xlsx", dry_run=True)
@@ -345,6 +372,7 @@ class CliTests(unittest.TestCase):
              patch.object(cli, "_best_effort_audit"), patch("sys.stderr", io.StringIO()):
             self.assertEqual(cli.cmd_extract(args), BseError("E-CFG-NOT-ALLOWED").exit_code)
 
+    # Verifies cmd_settings_validate and cmd_settings_show succeed with mocked settings and context.
     def test_settings_validate_and_show(self):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None)
@@ -366,6 +394,7 @@ class CliTests(unittest.TestCase):
              patch("sys.stdout", io.StringIO()):
             self.assertEqual(cli.cmd_settings_show(args), 0)
 
+    # Verifies cmd_audit_verify (valid chain) and cmd_db_migrate succeed with mocked repository.
     def test_audit_and_migration_commands(self):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None)
@@ -382,6 +411,7 @@ class CliTests(unittest.TestCase):
              patch("sys.stdout", io.StringIO()):
             self.assertEqual(cli.cmd_db_migrate(args), 0)
 
+    # Verifies cmd_audit_verify returns exit code 5 for broken chains and propagates BseError exit codes.
     def test_audit_broken_and_bse_errors(self):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None)
@@ -396,6 +426,7 @@ class CliTests(unittest.TestCase):
         with patch.object(cli, "_load", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
             self.assertEqual(cli.cmd_audit_verify(args), BseError("E-CFG-MISSING").exit_code)
 
+    # Verifies cmd_keys_init dev/force/prod guards and cli.main dispatch and exception mapping.
     def test_keys_init_and_main_dispatch(self):
         import bse.cli as cli
         import tempfile
@@ -416,6 +447,7 @@ class CliTests(unittest.TestCase):
         with patch.object(cli, "cmd_extract", side_effect=BseError("E-CFG-MISSING")), patch("sys.stderr", io.StringIO()):
             self.assertEqual(cli.main(["extract", "statement.xlsx"]), BseError("E-CFG-MISSING").exit_code)
 
+    # Verifies _best_effort_audit records context failures safely and python -m bse exits with cli.main's code.
     def test_best_effort_audit_and_entrypoint(self):
         import bse.cli as cli
         settings = SimpleNamespace(
@@ -437,6 +469,7 @@ class CliTests(unittest.TestCase):
                 runpy.run_module("bse.__main__", run_name="__main__")
             self.assertEqual(cm.exception.code, 3)
 
+    # Verifies CLI dispatch for watch, db migrate (up to date) and audit verify subcommands.
     def test_watch_migration_and_dispatch_commands(self):
         import bse.cli as cli
         args = SimpleNamespace(env="dev", user_settings=None, poll_seconds=7)
@@ -465,6 +498,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(cli.main(["audit", "verify"]), 0)
             command.assert_called_once()
 
+    # Verifies remaining CLI commands and error paths: extract, watch, settings, migrate, backfill, report, mapping, exclude and budget.
     def test_cli_additional_commands_and_error_paths(self):
         import bse.cli as cli
         from pathlib import Path

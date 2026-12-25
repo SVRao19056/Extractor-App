@@ -45,10 +45,12 @@ class BudgetTests(unittest.TestCase):
         self.book = workbook(self.env.tmp / "budget.xlsx")
         budget.import_workbook(self.repo, self.book, "EUR")
 
+    # Verifies major categories and minor-to-major rollup come strictly from the imported budget workbook.
     def test_masters_come_only_from_the_import(self):
         self.assertEqual(["Utility", "Health"], budget.major_categories(self.repo))
         self.assertEqual("Health", budget.rollup(self.repo)("pharmacy & meds"))
 
+    # Verifies monthly totals, shared budget multipliers and rounded-up USD conversion are computed accurately.
     def test_computed_totals_shared_rule_and_dollars(self):
         rows = {r["major"]: r for r in budget.category_budgets(self.repo)}
         self.assertEqual(110.0, rows["Health"]["monthly"])
@@ -57,12 +59,14 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual((252.0, 504.0), (rows["Utility"]["monthly"], rows["Utility"]["budget"]))
         self.assertEqual(127, rows["Health"]["dollars"])  # 115 + 12, rounded up per item
 
+    # Verifies each plan tab is queried independently and requesting an unknown plan raises BseError.
     def test_each_tab_is_a_separate_plan(self):
         rows = {r["major"]: r for r in budget.category_budgets(self.repo, "Next year")}
         self.assertEqual((300.0, 600.0), (rows["Utility"]["monthly"], rows["Utility"]["budget"]))
         with self.assertRaises(budget.BseError):
             budget.items(self.repo, "Missing")
 
+    # Verifies generated report summary columns and breakdown totals follow the imported category master.
     def test_report_columns_follow_the_master(self):
         template = self.env.tmp / "template.xlsx"
         wb = openpyxl.Workbook()
@@ -75,12 +79,14 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(127, rows["Health"][3])
         self.assertEqual(504, rows["Utility"][6])
 
+    # Verifies importing a budget workbook refuses to overwrite existing category edits without replace=True.
     def test_import_does_not_overwrite_edits_unless_asked(self):
         categories.rename(self.repo, "Utility", "Bills")
         with self.assertRaises(budget.BseError):
             budget.import_workbook(self.repo, self.book, "EUR")
         self.assertIn("Bills", budget.major_categories(self.repo))
 
+    # Verifies multi-level category trees aggregate totals upward and forbid moving a node under its own branch.
     def test_parents_total_their_branches_at_any_depth(self):
         categories.add(self.repo, "Specialists", parent="Doctor")
         categories.add(self.repo, "Dental", parent="Specialists")
@@ -96,6 +102,7 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaises(budget.BseError):
             categories.move(self.repo, "Doctor", parent="Dental")
 
+    # Verifies category add, rename and delete immediately update the rolling summary columns and budgets.
     def test_crud_changes_show_in_the_summary(self):
         categories.add(self.repo, "Travel", position=1)
         categories.rename(self.repo, "Utility", "Bills")
@@ -105,6 +112,7 @@ class BudgetTests(unittest.TestCase):
         categories.delete(self.repo, "Travel")
         self.assertEqual(["Bills", "Health"], summary.rolling_summary(self.repo)["columns"])
 
+    # Verifies deleting in-use categories requires move_to and moving/renaming updates rolled-up totals and items.
     def test_moving_and_deleting_branches(self):
         with self.assertRaises(budget.BseError):
             categories.delete(self.repo, "Utility")
@@ -116,6 +124,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual([("GP",), ("GP",)], self.repo._execute(
             "SELECT minor_category FROM budget_item WHERE description='Visits'"))
 
+    # Verifies the monthly budget lists each category once with only root categories visible when collapsed.
     def test_report_lists_each_category_once(self):
         template = self.env.tmp / "template.xlsx"
         wb = openpyxl.Workbook()
@@ -132,11 +141,13 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(["Utility", "Power", "Health", "Doctor", "Pharmacy & Meds"], listed)
         self.assertEqual("Utility", out["Categories"]["A2"].value)
 
+    # Verifies setting a sharing multiplier on one budget item doubles only that item in the category total.
     def test_one_shared_item_is_doubled_and_the_rest_are_not(self):
         budget.share_item(self.repo, "Health", "Visits", 2)
         health = {r["major"]: r for r in budget.category_budgets(self.repo)}["Health"]
         self.assertEqual((110.0, 210.0, 210.0), (health["monthly"], health["shared"], health["budget"]))
 
+    # Verifies per-item sharing overrides category defaults and survives re-imports and category renames.
     def test_item_setting_overrides_category_and_survives_import(self):
         budget.share_category(self.repo, "Health", 2)
         budget.share_item(self.repo, "Health", "Meds", 1)
@@ -146,16 +157,19 @@ class BudgetTests(unittest.TestCase):
         categories.rename(self.repo, "Health", "Wellbeing")
         self.assertEqual(210.0, {r["major"]: r for r in budget.category_budgets(self.repo)}["Wellbeing"]["shared"])
 
+    # Verifies share_item rejects an item name that does not exist in the budget.
     def test_unknown_item_cannot_be_shared(self):
         with self.assertRaises(budget.BseError):
             budget.share_item(self.repo, "Health", "Nothing", 2)
 
+    # Verifies statement_range reports zero rows before extraction and the loaded count afterwards.
     def test_report_command_refuses_a_database_without_transactions(self):
         self.assertEqual((0, None, None), statement_range(self.env.db))
         self.env.workbook()
         self.env.run("statement.xlsx")
         self.assertEqual(10, statement_range(self.env.db)[0])
 
+    # Verifies a failing budget workbook import rolls back cleanly and leaves existing items intact.
     def test_invalid_workbook_changes_nothing(self):
         wb = openpyxl.load_workbook(self.book)
         wb["This year"]["D4"] = "Daily"
@@ -164,6 +178,7 @@ class BudgetTests(unittest.TestCase):
             budget.import_workbook(self.repo, self.book, "EUR", replace=True)
         self.assertEqual(3, len(budget.items(self.repo)))
 
+    # Verifies extra non-table tabs are skipped, supplements are imported and orphaned sharing emits a notice.
     def test_budget_import_supplements_extra_tab_and_orphaned_sharing(self):
         import contextlib
         import io
@@ -185,6 +200,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(counts["supplements"], 1)
         self.assertIn("sharing setting has no matching budget item", out.getvalue())
 
+    # Verifies missing tables, negative amounts, orphan parent categories, multipliers < 1 and unknown categories fail.
     def test_budget_validation_errors(self):
         # Empty / invalid budget workbook (missing category or item table)
         empty = self.env.tmp / "empty.xlsx"
@@ -222,6 +238,7 @@ class BudgetTests(unittest.TestCase):
             budget.share_category(self.repo, "Missing", 2)
         self.assertEqual(raised.exception.code, "E-BUDGET-CATEGORY")
 
+    # Verifies blank/duplicate/subtree category errors, rename propagation, child reassignment and empty-tree summary refusal.
     def test_categories_and_summary_edge_cases(self):
         with self.assertRaises(budget.BseError):
             categories.add(self.repo, "   ")

@@ -55,10 +55,12 @@ class ReportCheckTests(unittest.TestCase):
     def failed(self, **kwargs):
         return [name for name, passed, _ in check_report(self.path, **kwargs) if passed is False]
 
+    # Verifies a consistent synthetic report passes all reconciliation checks with --all-transactions.
     def test_correct_report_passes(self):
         report(self.path)
         self.assertEqual([], self.failed(all_transactions=True))
 
+    # Verifies tampering with each key total or column cell triggers the corresponding named check failure.
     def test_each_wrong_figure_is_named(self):
         for sheet, cell, expected in (("Period", "I9", "positive amount"), ("Period", "K12", "Totals row"),
                                       ("Period", "G4", "row 4"), ("Period", "F17", "Spend not"),
@@ -70,15 +72,18 @@ class ReportCheckTests(unittest.TestCase):
             wb.save(self.path)
             self.assertTrue(any(expected in name for name in self.failed(all_transactions=True)), cell)
 
+    # Verifies partial reports skip (None) the full-history transaction reconciliation check.
     def test_partial_report_skips_the_whole_history_check(self):
         report(self.path)
         self.assertIn(None, [passed for _, passed, _ in check_report(self.path)])
 
+    # Verifies an unrelated workbook without a transaction tab raises BseError.
     def test_unrelated_workbook_is_rejected(self):
         openpyxl.Workbook().save(self.path)
         with self.assertRaises(BseError):
             check_report(self.path)
 
+    # Verifies corrupt workbook, missing Totals/rolling rows, non-numeric rows, missing Income tab and outline levels.
     def test_report_check_edge_cases(self):
         # Corrupt / unreadable workbook
         self.path.write_bytes(b"not-a-zip")
@@ -148,12 +153,14 @@ class VerifiedReportTests(unittest.TestCase):
     def generate(self):
         return report_workbook.create_verified_report(self.env.db, self.template, self.env.tmp / "out.xlsx")
 
+    # Verifies create_verified_report keeps the target filename when all verification checks pass.
     def test_good_report_is_verified_and_keeps_its_name(self):
         path, results = self.generate()
         self.assertEqual("out.xlsx", path.name)
         self.assertEqual([], [name for name, passed, _ in results if passed is False])
         self.assertIn("Every database transaction for the period is listed", [r[0] for r in results])
 
+    # Verifies create_verified_report renames a failing report to *-FAILED.xlsx and removes the unverified file.
     def test_wrong_report_is_set_aside(self):
         original = report_workbook.create_report
 
@@ -170,6 +177,7 @@ class VerifiedReportTests(unittest.TestCase):
         self.assertFalse((self.env.tmp / "out.xlsx").exists())
         self.assertIn(False, [passed for _, passed, _ in results])
 
+    # Verifies an explicit empty date range still passes automatic report verification.
     def test_entered_range_without_transactions_is_still_verified(self):
         path, results = report_workbook.create_verified_report(
             self.env.db, self.template, self.env.tmp / "none.xlsx", "2000-01-01", "2000-01-31")

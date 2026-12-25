@@ -29,6 +29,7 @@ class BankSourceTests(unittest.TestCase):
         return run_extract(settings, self.env.context(settings), "statement.xlsx", bank=bank,
                            environ=self.env.environ)
 
+    # Verifies resolve_bank matches configured names case-insensitively and rejects unknown, ambiguous or empty configs.
     def test_name_matching(self):
         self.assertEqual("Montepio", resolve_bank(("Montepio",), "  MONTEPIO "))
         self.assertEqual("Montepio", resolve_bank(("Montepio",)))
@@ -36,6 +37,7 @@ class BankSourceTests(unittest.TestCase):
             with self.assertRaises(BseError):
                 resolve_bank(configured, given)
 
+    # Verifies extracted transactions store a keyed HMAC hash of the bank source that changes with the key.
     def test_hash_is_stored_and_keyed(self):
         self.env.workbook()
         self.assertEqual("COMPLETED", self.extract("montepio").status)
@@ -45,6 +47,7 @@ class BankSourceTests(unittest.TestCase):
         self.assertEqual([(first,)], stored)
         self.assertNotEqual(first, other)
 
+    # Verifies an unrecognised bank name fails without loading rows or moving the inbox workbook.
     def test_unknown_bank_saves_nothing_and_keeps_the_file(self):
         path = self.env.workbook()
         with self.assertRaises(BseError):
@@ -52,6 +55,7 @@ class BankSourceTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         self.assertEqual([(0,)], self.env.sql("SELECT COUNT(*) FROM statement_transaction"))
 
+    # Verifies _report_range defaults/overrides and that _write_original populates the Original Transactions tab.
     def test_range_and_original_tab(self):
         self.env.workbook()
         self.extract(None)
@@ -69,12 +73,14 @@ class BankSourceTests(unittest.TestCase):
 
 
 class TitleTests(unittest.TestCase):
+    # Verifies period_title formats same-year and cross-year tab names within Excel's 31-character limit.
     def test_tab_names(self):
         self.assertEqual("Nov 24 to Dec 6", period_title("2026-11-24", "2026-12-06"))
         cross = period_title("2026-12-28", "2027-01-10")
         self.assertEqual("Dec 28 2026 to Jan 10 2027", cross)
         self.assertLessEqual(len(cross), 31)
 
+    # Verifies headings.write adds the period heading once and remove_added cleanly strips it on template reuse.
     def test_heading_is_added_once(self):
         ws = openpyxl.Workbook().active
         ws.title = "Rules"
@@ -85,6 +91,7 @@ class TitleTests(unittest.TestCase):
         headings.write(ws, period, False)
         self.assertEqual([f"Rules: {period}", "Keyword"], [c.value for c in ws["A"]])
 
+    # Verifies shifting the top row for headings preserves and updates merged cell ranges accurately.
     def test_heading_shift_moves_merged_ranges(self):
         ws = openpyxl.Workbook().active
         ws.title = "Merged"

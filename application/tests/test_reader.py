@@ -39,6 +39,7 @@ class ReaderTests(unittest.TestCase):
         wb.save(path)
         return path
 
+    # Verifies guard, check_file, read_rows, check_cells and sha256_file succeed on a valid synthetic workbook.
     def test_guard_read_hash_and_cells(self):
         path = self.workbook()
         guarded = guard(path.name, self.inbox, self.limits)
@@ -49,6 +50,7 @@ class ReaderTests(unittest.TestCase):
         check_cells(rows, self.limits)
         self.assertEqual(len(sha256_file(path)), 64)
 
+    # Verifies path traversal, non-xlsx format and oversized cell text are rejected with typed error codes.
     def test_reader_rejections(self):
         path = self.workbook("statement.xlsx")
         with self.assertRaises(BseError) as raised:
@@ -65,6 +67,7 @@ class ReaderTests(unittest.TestCase):
             check_cells([["x" * (self.limits["max_cell_chars"] + 1)]], self.limits)
         self.assertEqual(raised.exception.code, "E-PARSE-TOO-LONG")
 
+    # Verifies zip entry/size/corrupt checks, trailing empty row trimming, defusedxml guard and openpyxl/sheet errors.
     def test_zip_and_read_rows_errors_and_trailing_empty_rows(self):
         import zipfile
         from unittest.mock import patch

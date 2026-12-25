@@ -10,6 +10,7 @@ spec.loader.exec_module(bse_local)
 
 
 class BseLocalTests(unittest.TestCase):
+    # Verifies read_env_file parses CRLF dev.env exports and ignores comments and non-BSE variables.
     def test_reads_key_file_with_windows_line_endings(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "dev.env"

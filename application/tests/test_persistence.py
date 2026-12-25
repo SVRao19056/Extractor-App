@@ -15,6 +15,7 @@ from bse.persistence.postgres import PostgresRepository
 
 
 class PersonalBudgetSchemaTests(unittest.TestCase):
+    # Verifies SQLite migrations create seeded budget_category, budget_item and budget_income tables.
     def test_budget_migration_creates_categories_and_crud_tables(self):
         project = Path(__file__).resolve().parents[2]
         connection = sqlite3.connect(":memory:")
@@ -53,6 +54,7 @@ class RecordingRepository(PostgresRepository):
 
 
 class PostgresLookupTests(unittest.TestCase):
+    # Verifies PostgresRepository.transaction_keys scopes queries by account, period and currency.
     def test_transaction_keys_uses_account_period_currency_scope(self):
         repo = RecordingRepository()
 
@@ -66,6 +68,7 @@ class PostgresLookupTests(unittest.TestCase):
         self.assertIn("s.currency_code=%s", sql)
         self.assertEqual(params, ("account-hash", date(2026, 11, 15), date(2026, 11, 24), "EUR"))
 
+    # Verifies PostgresRepository.transaction_keys converts ISO period boundary strings to date objects.
     def test_postgres_transaction_keys_convert_statement_boundaries_to_dates(self):
         repo = RecordingRepository()
 
@@ -105,6 +108,7 @@ class FakeConnection:
 
 
 class PostgresRepositoryTests(unittest.TestCase):
+    # Verifies PostgresRepository connect, execute, insert_transaction, transaction controls, _script and close.
     def test_connect_execute_insert_and_lifecycle(self):
         connection = FakeConnection()
         psycopg = types.SimpleNamespace(connect=lambda **_kwargs: connection)
@@ -127,6 +131,7 @@ class PostgresRepositoryTests(unittest.TestCase):
         self.assertTrue(connection.closed)
         self.assertIsNone(repo._conn)
 
+    # Verifies PostgresRepository maps connection, query and script failures to typed BseError codes.
     def test_connect_and_write_errors_are_mapped(self):
         psycopg = types.SimpleNamespace(connect=lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("denied")))
         repo = PostgresRepository({"host": "localhost", "dbname": "bse", "user": "bse"})
@@ -146,6 +151,7 @@ class PostgresRepositoryTests(unittest.TestCase):
             repo._script("FAIL")
         self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
 
+    # Verifies PostgresRepository._adapt parses ISO date strings and _ignore_insert uses ON CONFLICT DO NOTHING.
     def test_adapt_and_insert_ignore_helpers(self):
         repo = PostgresRepository({}, {})
         self.assertEqual(repo._adapt(("2026-11-15", "unchanged")), (date(2026, 11, 15), "unchanged"))
@@ -153,6 +159,7 @@ class PostgresRepositoryTests(unittest.TestCase):
 
 
 class SqliteAndBaseRepositoryTests(unittest.TestCase):
+    # Verifies open_repository dispatches to PostgresRepository and rejects unsupported database drivers.
     def test_open_repository_postgres_and_unknown_driver(self):
         from bse.persistence import open_repository
         connection = FakeConnection()
@@ -166,6 +173,7 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
             open_repository({"driver": "oracle"})
         self.assertEqual(raised.exception.code, "E-CFG-MISSING")
 
+    # Verifies SqliteRepository maps connect, constraint, insert_id and script failures and ignores idle rollback errors.
     def test_sqlite_error_mapping_and_rollback(self):
         from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:
@@ -198,6 +206,7 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
             finally:
                 repo.close()
 
+    # Verifies missing migrations folders and checksum-modified applied migrations raise E-DB-SCHEMA.
     def test_migrations_dir_missing_and_modified_migration_detected(self):
         from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:
@@ -225,6 +234,7 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
             finally:
                 repo.close()
 
+    # Verifies update_run ignores non-updatable columns and statement_data_exists matches fingerprint sets accurately.
     def test_update_run_empty_and_statement_data_exists(self):
         from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:

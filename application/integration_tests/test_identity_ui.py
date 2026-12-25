@@ -72,12 +72,14 @@ class IdentityUiTests(unittest.TestCase):
         self.submit("Profile confirmation succeeded.")
         return secret
 
+    # Verifies end-to-end browser registration, profile confirmation and TOTP sign-in succeed in the dev UI.
     def test_register_confirm_and_sign_in(self):
         secret = self.register("first@example.test")
         self.browser.get(self.url + "/signin")
         self.fill(email="first@example.test", password=self.PASSWORD, code=totp_code(secret))
         self.submit("Sign-in succeeded.")
 
+    # Verifies sign-in with an incorrect password is rejected in the dev UI and prompts to retry.
     def test_wrong_password_is_rejected(self):
         secret = self.register("second@example.test")
         self.browser.get(self.url + "/signin")

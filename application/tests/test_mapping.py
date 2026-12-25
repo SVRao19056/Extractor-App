@@ -76,6 +76,7 @@ class MappingTests(unittest.TestCase):
                                "2026-12-01", "2026-12-02", unmatched)
         return openpyxl.load_workbook(output), unmatched
 
+    # Verifies vendor/category lookup resolves at report time, surfaces unmatched items and preserves ignore patterns.
     def test_vendor_and_category_are_resolved_not_stored(self):
         resolve = mapping.resolver(self.repo)
         self.assertEqual(("LIDL", "Grocery"), resolve("COMPRA LIDL"))
@@ -86,6 +87,7 @@ class MappingTests(unittest.TestCase):
         items = openpyxl.load_workbook(unmatched).active
         self.assertEqual("COMPRA   NEW SHOP", items["A2"].value)
 
+    # Verifies applying corrected unmatched items via apply_corrections updates the master and clears unmatched output.
     def test_correction_updates_master_and_rerun_is_clean(self):
         _, unmatched = self.report("first")
         wb = openpyxl.load_workbook(unmatched)
@@ -107,6 +109,7 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(["COMPRA   NEW SHOP", "Shop", "Restaurant", "Shop", "Restaurant"],
                          [conversion.cell(5, c).value for c in range(1, 6)])
 
+    # Verifies period tab heading, adjustments inclusion, breakdown columns and Totals row calculations.
     def test_period_tab_and_category_breakdown(self):
         report, _ = self.report("first")
         ws = report["Dec 1 to Dec 2"]
@@ -122,17 +125,20 @@ class MappingTests(unittest.TestCase):
         self.assertEqual("Grocery", ws["L8"].value)
         self.assertIsNone(ws["M8"].value)
 
+    # Verifies incoming credits appear in the income_deposited view and Income Deposited tab, not expense columns.
     def test_credits_are_a_view_and_not_category_columns(self):
         self.assertEqual([("TR-IPS-Lucy", 9000)], self.repo._execute(
             "SELECT description,amount_minor FROM income_deposited"))
         wb = self.report("first")[0]
         self.assertEqual(90, wb["Income Deposited"]["D3"].value)
 
+    # Verifies known minor categories roll up to their parent major category while unknown ones return None.
     def test_minor_category_rolls_up_and_unknown_does_not(self):
         major_of = budget.rollup(self.repo)
         self.assertEqual("Health", major_of("Health insurance"))
         self.assertIsNone(major_of("Unknown Group"))
 
+    # Verifies keyword rules override the vendor master until deleted, when resolution falls back to the master.
     def test_keyword_rule_overrides_the_master(self):
         mapping.set_rule(self.repo, "lidl", "Lidl PT", "Restaurant")
         self.assertEqual(("Lidl PT", "Restaurant"), mapping.resolver(self.repo)("COMPRA LIDL"))
@@ -142,21 +148,25 @@ class MappingTests(unittest.TestCase):
         mapping.delete_rule(self.repo, "LIDL")
         self.assertEqual(("LIDL", "Grocery"), mapping.resolver(self.repo)("COMPRA LIDL"))
 
+    # Verifies a keyword rule matches a description not present in the master and removes it from unmatched items.
     def test_keyword_rule_matches_unknown_description(self):
         mapping.set_rule(self.repo, "new shop", "Shop", "Grocery")
         self.assertNotIn("COMPRA   NEW SHOP", mapping.unmatched(self.repo, "2026-12-01", "2026-12-02")[1])
 
+    # Verifies formula-like text starting with '=' is written with string data_type to prevent formula injection.
     def test_formula_like_description_is_written_as_text(self):
         wb = openpyxl.Workbook()
         mapping.set_text(wb.active["A1"], "=1+1")
         self.assertEqual("s", wb.active["A1"].data_type)
 
+    # Verifies import_corrections rejects a workbook that is not in the unmatched-items format.
     def test_wrong_workbook_is_rejected(self):
         other = self.env.tmp / "other.xlsx"
         shutil.copy(self.manual, other)
         with self.assertRaises(mapping.BseError):
             mapping.import_corrections(self.repo, other)
 
+    # Verifies missing/corrupt/no-tab workbooks, Rules tab seeding, rule update/delete errors and correction skip/update.
     def test_mapping_edge_cases(self):
         # Missing / corrupt workbook
         with self.assertRaises(mapping.BseError) as raised:

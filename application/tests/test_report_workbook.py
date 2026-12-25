@@ -15,6 +15,7 @@ from bse.report_workbook import create_report
 
 
 class ReportWorkbookTests(unittest.TestCase):
+    # Verifies generated reports materialize rolling/budget values with zero formulas, variance fills and borders.
     def test_generated_summary_is_materialized_and_bordered(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

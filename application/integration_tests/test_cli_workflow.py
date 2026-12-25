@@ -61,10 +61,12 @@ class CliWorkflowTests(unittest.TestCase):
         line = next(x for x in output.splitlines() if x.startswith("report generated: "))
         return openpyxl.load_workbook(line.split(": ", 1)[1]), output
 
+    # Verifies 'report generate' refuses to run (exit 3) before any bank statement has been extracted.
     def test_report_is_refused_before_a_statement_is_loaded(self):
         self.prepare()
         self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
 
+    # Verifies extract -> report generate -> fill unmatched items -> mapping import -> clean re-generation.
     def test_extract_report_correct_and_rerun(self):
         self.prepare()
         self.load_statement()
@@ -83,6 +85,7 @@ class CliWorkflowTests(unittest.TestCase):
         self.assertNotIn("unmatched items:", output)
         self.assertEqual("#N/A", report["Conversion Ranges"]["F3"].value)
 
+    # Verifies 'report verify --all-transactions' passes on a good report and catches a tampered total (exit 1).
     def test_report_totals_reconcile_and_a_wrong_total_is_caught(self):
         self.prepare()
         self.load_statement()
@@ -102,6 +105,7 @@ class CliWorkflowTests(unittest.TestCase):
         failed = self.run_bse("report", "verify", path, expect=1)
         self.assertIn("FAIL  Expenses in the period (row 4)", failed)
 
+    # Verifies category add/delete, keyword rule and item sharing CLI changes flow into the generated report.
     def test_category_rule_and_sharing_changes_reach_the_report(self):
         self.prepare()
         self.load_statement()
@@ -116,6 +120,7 @@ class CliWorkflowTests(unittest.TestCase):
         report, _ = self.generate()
         self.assertNotIn("Travel", [c.value for c in report["Rolling Income Expenditure"][3]])
 
+    # Verifies settings validate/show, dry-run and duplicate extract, audit verify, db backup and backfill-source CLI workflows.
     def test_settings_audit_duplicate_extract_backup_and_backfill(self):
         self.prepare()
         self.assertIn("settings OK", self.run_bse("settings", "validate"))
@@ -142,6 +147,7 @@ class CliWorkflowTests(unittest.TestCase):
 
         self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "Montepio"))
 
+    # Verifies budget item/income CRUD, mapping exclude, category rename/move and sequential report placement CLI workflows.
     def test_budget_crud_exclude_category_tree_and_report_place(self):
         self.prepare()
         self.load_statement()
