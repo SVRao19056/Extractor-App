@@ -54,3 +54,9 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-046 | 46_report_defects_and_collapsed_budget.md | Missing month and zero totals; majors only with collapsible minors |
 | P-047 | 47_period_heading.md | Dynamic period heading and single spend row |
 | P-048 | 48_audit_log_and_docs.md | Audit log for all changes to date; update documentation |
+| P-049 | 49_integration_tests.md | Add integration tests and Selenium browser tests |
+| P-050 | 50_verify_report_totals.md | Reconcile report totals with its own transaction rows |
+| P-051 | 51_automatic_verification.md | Run report verification automatically before reporting success |
+| P-052 | 52_fix_test_error.md | Fix test error caused by an out-of-date file in an update |
+| P-053 | 53_commit_summary_and_history.md | Commit summary, audit backfill, commit message format |
+| P-054 | 54_commit_platform_and_model.md | Platform, model and version in autonomous commit messages |

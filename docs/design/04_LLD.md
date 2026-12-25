@@ -790,3 +790,12 @@ Deviations from sections 1 to 10 (each one is a review target):
 | `period_sheet`, `report_workbook` | Render the data into the workbook. |
 
 Tables and calculation rules: [categorisation_and_budget.md](categorisation_and_budget.md). Migrations: `0006`-`0011`.
+
+| Module (added later) | Responsibility |
+|---|---|
+| `bank` | Resolve the bank name and hash it as the transaction source. |
+| `headings` | Period heading on every report tab. |
+| `report_check` | Reconcile a report's totals with its own transaction rows. |
+
+Migration `0012` adds the transaction source. Tests: `application/tests` (unit), `application/integration_tests`
+(command workflow and Selenium).

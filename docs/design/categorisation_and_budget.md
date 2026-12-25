@@ -50,10 +50,25 @@ accordion built from `budget_tree` (`id`, `parent_id`, `depth`). `report generat
 transactions.
 
 ## Period tab
-- The heading and the spend row show the first and last dates of the transactions selected by `--from` and `--to`
-  (without them, the latest statement's period). The tab is named the same way.
+- The tab name and headings use the entered `--from` and `--to` dates; a date not entered comes from the latest
+  statement's first or last transaction.
 - One row gives spend per major category for the whole period, adjustments included. There are no per-month or
   budget-remaining rows on this tab.
+
+## Report tabs and verification
+- Every tab carries the report period in its title heading. `Original Transactions` lists the database transactions for
+  the range, with their source. The rolling summary stops at the end date and counts bank transactions only; the period
+  tab also includes manual adjustments.
+- `report generate` checks the finished workbook before reporting success: rows against category columns, totals, the
+  period spend row, unplaced spend, deposits, the monthly budget, and that every database transaction in the range is
+  listed. A failing file is renamed `<name>-FAILED.xlsx` and the command exits with code 1.
+- `report verify <file> [--all-transactions]` runs the workbook checks on an existing report. The checks read only the
+  workbook; they do not show that a statement is complete or a category correct.
+
+## Transaction source and rejected files
+- Each imported transaction stores an HMAC-SHA256 of the bank name (names in `[banks]` of the user settings; key kept
+  outside the database and repository). Changing the key stops stored sources from matching.
+- Rejected files are renamed `<name>_<from>_to_<to>_<run-GUID>.xlsx.error`.
 
 ## Toward a UI
 `bse.categories`, `bse.budget`, `bse.mapping` and `bse.summary.rolling_summary` work without a spreadsheet; the workbook

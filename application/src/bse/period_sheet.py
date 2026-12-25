@@ -95,6 +95,8 @@ def write_period_sheet(ws, statement: list, adjustments: list, expenses: list, m
         for col in range(6, last + 1):
             ws.cell(row, col).value = None
 
+    for col in range(11, max(ws.max_column, 10 + len(expenses)) + 1):
+        ws.cell(8, col).value = None  # no heading from the template may survive beside the categories
     for col, category in enumerate(expenses, start=11):
         ws.cell(8, col)._style = copy(ws.cell(8, 10)._style)
         ws.cell(8, col).value = category
