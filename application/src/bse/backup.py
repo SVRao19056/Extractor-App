@@ -1,0 +1,41 @@
+"""Copy the database before anything changes its data or schema."""
+from __future__ import annotations
+
+import os
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+from .errors import BseError
+
+
+def backup_database(database: dict, reason: str) -> Path | None:
+    """Write a checked copy to '<database folder>/backups'. Returns None when there is nothing to copy.
+
+    Raises BseError if the copy cannot be made, so that the caller does not go on to change the data.
+    Backups are never deleted automatically.
+    """
+    if database.get("driver", "sqlite") != "sqlite":
+        print("warning: automatic backup covers SQLite only; back up this database yourself")
+        return None
+    source = Path(database["path"]).expanduser()
+    if not source.is_file():
+        return None
+    folder = source.parent / "backups"
+    target = folder / f"{source.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}-{reason}{source.suffix}"
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        original, copy = sqlite3.connect(source), sqlite3.connect(target)
+        try:
+            original.backup(copy)  # consistent even while another process is writing
+            healthy = copy.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally:
+            copy.close()
+            original.close()
+    except (OSError, sqlite3.Error):
+        healthy = False
+    if not healthy:
+        target.unlink(missing_ok=True)
+        raise BseError("E-FILE-ACCESS", "database backup failed; nothing was changed")
+    return target

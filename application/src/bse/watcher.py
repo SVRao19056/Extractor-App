@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .bank import resolve_bank
 from .context import SourceContext
+from .backup import backup_database
 from .errors import BseError
 from .mapping import UNMATCHED_FOLDER, build_scanner, import_corrections
 from .persistence import open_repository
@@ -119,6 +120,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 continue
 
             signatures.pop(path, None)
+            backup_database(settings.database, "watch")  # stops the watcher if the copy fails
             if path.parent == corrections:
                 apply_corrections(settings, ctx, path, processed, errors, environ=environ)
                 continue

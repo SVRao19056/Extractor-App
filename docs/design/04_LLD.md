@@ -799,3 +799,6 @@ Tables and calculation rules: [categorisation_and_budget.md](categorisation_and_
 
 Migration `0012` adds the transaction source. Tests: `application/tests` (unit), `application/integration_tests`
 (command workflow and Selenium).
+
+`backup` copies the SQLite database (checked with `quick_check`) before changing commands and watched files. PostgreSQL is
+not covered.
