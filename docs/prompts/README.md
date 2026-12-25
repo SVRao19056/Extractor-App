@@ -62,3 +62,5 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-054 | 54_commit_platform_and_model.md | Platform, model and version in autonomous commit messages |
 | P-055 | 55_pull_request_delivery.md | Deliver updates through branches and pull requests |
 | P-056 | 56_database_backup.md | Back up the database before data or schema changes |
+| P-057 | 57_improve_test_coverage.md | Improve unit tests and integration test coverage, following AGENTS.md and docs conventions |
+| P-058 | 58_comment_tests.md | Add comments describing what each test verifies across all test files |

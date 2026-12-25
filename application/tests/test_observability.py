@@ -11,6 +11,7 @@ from bse import logs
 
 
 class LoggingTests(unittest.TestCase):
+    # Verifies structured logging keeps allow-listed fields, counts dropped fields and omits secret values.
     def test_configure_log_filters_unknown_fields(self):
         stderr = io.StringIO()
         with patch("sys.stderr", stderr):

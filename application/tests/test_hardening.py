@@ -64,6 +64,7 @@ class Base(unittest.TestCase):
 
 
 class VodafoneRegressionTests(Base):
+    # Verifies a June debit matched by a keyword rule rolls into Utility and appears on Original Transactions.
     def test_june_debit_reaches_utility_and_original_tab(self):
         self.budget()
         self.statement()
@@ -87,28 +88,34 @@ class ReportRangeTests(Base):
     def dates(self, wb):
         return [r[0] for r in wb["Original Transactions"].iter_rows(min_row=3, values_only=True)]
 
+    # Verifies omitting report dates defaults to the latest imported statement period.
     def test_no_dates_selects_latest_statement(self):
         self.assertEqual(["2026-07-05"], self.dates(self.report()))
 
+    # Verifies supplying only an end date selects transactions up to that date and updates the heading.
     def test_only_end_date_before_latest_statement(self):
         wb = self.report(None, "2026-06-30")
         self.assertEqual(["2026-06-03"], self.dates(wb))
         self.assertTrue(wb["Original Transactions"]["A1"].value.endswith("3 Jun 2026 to 30 Jun 2026"))
 
+    # Verifies supplying only a start date after all loaded statements raises BseError.
     def test_only_start_date_after_latest_statement_is_rejected(self):
         with self.assertRaises(BseError):
             self.report("2026-09-01", None)
 
+    # Verifies an explicit empty date range still generates a valid report with the requested heading.
     def test_entered_range_with_no_rows_still_produces_report(self):
         wb = self.report("2027-01-01", "2027-01-31")
         self.assertEqual([], self.dates(wb))
         self.assertIn("1 Jan 2027 to 31 Jan 2027", wb["Rolling Income Expenditure"]["A1"].value)
 
+    # Verifies an explicit end date excludes later months from the Rolling Income Expenditure rows.
     def test_end_date_limits_rolling_months(self):
         labels = [c.value for c in self.report(None, "2026-06-30")["Rolling Income Expenditure"]["A"]]
         self.assertIn("Current month (Jun)", labels)
         self.assertNotIn("Current month (Jul)", labels)
 
+    # Verifies reusing a generated report as a template keeps one period heading and one Original Transactions tab.
     def test_report_reused_as_template_has_one_heading(self):
         self.report(name="first.xlsx")
         wb = self.report(template=self.env.tmp / "first.xlsx", name="second.xlsx")
@@ -116,6 +123,7 @@ class ReportRangeTests(Base):
             self.assertEqual(1, str(ws["A1"].value).count("Jul 2026 to"), ws.title)
         self.assertEqual(1, wb.sheetnames.count("Original Transactions"))
 
+    # Verifies 'report generate' rejects a --from date that is after --to with exit code 2.
     def test_command_rejects_reversed_dates(self):
         code, output = self.cli("report", "generate", "--template", str(self.template()),
                                 "--from", "2026-07-02", "--to", "2026-07-01")
@@ -123,28 +131,33 @@ class ReportRangeTests(Base):
 
 
 class ImportTests(Base):
+    # Verifies re-importing the same statement workbook is classified as DUPLICATE and loads no extra rows.
     def test_same_file_twice_adds_nothing(self):
         self.statement()
         self.env.run("statement.xlsx")
         self.assertEqual("DUPLICATE", self.env.run("statement.xlsx").status)
 
+    # Verifies legacy rows with NULL bank source still participate in duplicate detection.
     def test_rows_without_source_still_block_duplicates(self):
         self.statement()
         self.env.run("statement.xlsx")
         self.repo._execute("UPDATE statement_transaction SET source=NULL")
         self.assertEqual("DUPLICATE", self.env.run("statement.xlsx").status)
 
+    # Verifies an invalid workbook with a very long filename is still rejected and quarantined cleanly.
     def test_long_file_name_is_still_quarantined(self):
         name = "s" * 120 + ".xlsx"  # short enough for Windows path limits
         (self.env.inbox / name).write_bytes(b"not a workbook")
         self.assertEqual("REJECTED", self.env.run(name).status)
         self.assertEqual(1, len(list(self.env.quarantine.glob("*.error"))))
 
+    # Verifies _error_name truncates multi-byte stems within filesystem byte limits while keeping the run GUID.
     def test_error_name_is_bounded_and_keeps_run_id(self):
         name = _error_name(self.env.inbox / ("é" * 200 + ".xlsx"), "", "", "guid")
         self.assertLess(len((name + ".reason").encode()), 256)
         self.assertTrue(name.endswith("_unknown-dates_guid.xlsx.error"))
 
+    # Verifies watch_inbox rejects an unconfigured bank name before moving or processing inbox files.
     def test_watcher_refuses_unknown_bank_before_touching_files(self):
         path = self.statement()
         settings = self.env.settings()
@@ -152,6 +165,7 @@ class ImportTests(Base):
             watch_inbox(settings, self.env.context(settings), bank="Other", environ=self.env.environ)
         self.assertTrue(path.is_file())
 
+    # Verifies watch_inbox processes a stable file and stores the resolved bank source hash on loaded rows.
     def test_watcher_loads_with_bank_name(self):
         self.statement()
         settings = self.env.settings()
@@ -167,6 +181,7 @@ class CommandTests(Base):
         self.assertEqual(0, code, output)
         return output
 
+    # Verifies end-to-end CLI CRUD commands for categories, rules, sharing, budget items, income and categories list.
     def test_category_rule_share_and_budget_commands(self):
         self.budget()
         self.ok("category", "add", "Pets")
@@ -192,6 +207,7 @@ class CommandTests(Base):
         self.ok("budget", "income", "delete", "1")
         self.assertIn("Utility", self.ok("budget", "categories", "list"))
 
+    # Verifies invalid numeric amounts, missing item IDs, duplicate categories and unknown banks are rejected by CLI.
     def test_bad_input_is_rejected(self):
         self.budget()
         for amount in ("abc", "-1", "1.005"):

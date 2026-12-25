@@ -87,6 +87,7 @@ Use this table for anything found later: by a human, an agent review, a test, or
 | F-004 | 2026-12-25 | Claude | `period_sheet` | Template headings could remain beside the category columns | M | code | columns cleared before writing | `test_report_check` | Fixed |
 | F-005 | 2026-12-25 | Claude | `report_workbook` | Transaction tab not rewritten when no vendor master was loaded | M | code | tab written regardless | `test_report_check` | Fixed |
 | F-006 | 2026-12-25 | User | update delivery | An update archive built from an older base overwrote newer code | M | release | rebuilt on current `main` | full suite | Fixed |
+| F-007 | 2026-12-25 | Gemini Helium (High) | `application/src/bse/privacy/scanner.py`, `application/src/bse/mapping.py` (`_stored`) | Re-scanning already redacted `[PII:<CAT>:<12-hex>]` tokens with `force_redact=True` during `mapping import` double-redacts tokens whose random hex substring matches `PT-PHONE` (e.g. `9\d{8}`) or `BI-LONGDIGITS` (e.g. `\d{9,}`), causing master-lookup mismatches and intermittent failures in `test_extract_report_correct_and_rerun` | M | code | n/a | reproduced via direct `PiiScanner.scan` check and baseline integration run | Open |
 
 ## 6. Reviewer checklist (for people or agents)
 

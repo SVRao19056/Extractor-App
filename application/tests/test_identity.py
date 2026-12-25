@@ -31,6 +31,7 @@ class Notifier:
 
 
 class IdentityCryptoTests(unittest.TestCase):
+    # Verifies PasswordHasher hashes passwords non-plaintext and distinguishes matching vs wrong passwords.
     def test_password_hash_verify(self):
         hasher = PasswordHasher()
         encoded = hasher.hash("correct horse")
@@ -38,6 +39,7 @@ class IdentityCryptoTests(unittest.TestCase):
         self.assertTrue(hasher.verify(encoded, "correct horse"))
         self.assertFalse(hasher.verify(encoded, "wrong"))
 
+    # Verifies encrypt_text/decrypt_text round-trip confidential values and keyed_hash is deterministic and distinct.
     def test_encryption_and_lookup_hash(self):
         key = os.urandom(32)
         encrypted = encrypt_text("private", key)
@@ -46,6 +48,7 @@ class IdentityCryptoTests(unittest.TestCase):
         self.assertEqual(keyed_hash("a", key), keyed_hash("a", key))
         self.assertNotEqual(keyed_hash("a", key), keyed_hash("b", key))
 
+    # Verifies totp_code produces 6-digit codes accepted by totp_verify and rejects invalid code strings.
     def test_totp(self):
         secret = "JBSWY3DPEHPK3PXP"
         code = totp_code(secret, timestamp=123456789)
@@ -55,6 +58,7 @@ class IdentityCryptoTests(unittest.TestCase):
 
 
 class IdentityAuditTests(unittest.TestCase):
+    # Verifies IdentityAuditLogger detects tampering with previously recorded event details.
     def test_tamper_evident_audit(self):
         audit = IdentityAuditLogger(b"k" * 32)
         audit.event("TEST", "subject", {"safe": True})
@@ -64,6 +68,7 @@ class IdentityAuditTests(unittest.TestCase):
 
 
 class IdentityErrorTests(unittest.TestCase):
+    # Verifies CodedIdentityError exposes category, retryability and safe end-user descriptions from the catalog.
     def test_error_catalog_and_end_user_description(self):
         error = CodedIdentityError("E-MFA-PROVIDER")
         self.assertEqual(error.code, "E-MFA-PROVIDER")
@@ -71,6 +76,7 @@ class IdentityErrorTests(unittest.TestCase):
         self.assertTrue(error.retryable)
         self.assertIn("temporarily unavailable", error.description)
 
+    # Verifies retry_recoverable retries transient CodedIdentityError failures up to the policy limit and succeeds.
     def test_recoverable_retry_succeeds(self):
         calls = {"count": 0}
 
@@ -86,6 +92,7 @@ class IdentityErrorTests(unittest.TestCase):
         self.assertEqual(result, "ok")
         self.assertEqual(calls["count"], 3)
 
+    # Verifies retry_recoverable does not retry non-recoverable CodedIdentityError failures.
     def test_non_recoverable_is_not_retried(self):
         calls = {"count": 0}
 
@@ -97,6 +104,7 @@ class IdentityErrorTests(unittest.TestCase):
             retry_recoverable(operation, sleep=lambda _seconds: None)
         self.assertEqual(calls["count"], 1)
 
+    # Verifies RetryPolicy rejects non-positive attempts, negative base_seconds and max_seconds < base_seconds.
     def test_retry_policy_validation(self):
         with self.assertRaises(ValueError):
             RetryPolicy(attempts=0)
@@ -121,6 +129,7 @@ class IdentityServiceTests(unittest.TestCase):
         self.service.infer_profile(self.user_id, "192.0.2.1")
         self.service.confirm_profile(self.user_id)
 
+    # Verifies IdentityPolicy rejects invalid session_seconds (>300 or <=0), max_failed_attempts and proof_seconds.
     def test_policy_validation(self):
         with self.assertRaises(ValueError):
             IdentityPolicy(session_seconds=301)
@@ -131,6 +140,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             IdentityPolicy(proof_seconds=0)
 
+    # Verifies registration rejects unsupported MFA methods, missing TOTP secret and duplicate email addresses.
     def test_registration_validation_and_duplicate(self):
         with self.assertRaises(IdentityError):
             self.service.register("b@example.com", "+1", "x", "totp", {"email"})
@@ -140,12 +150,14 @@ class IdentityServiceTests(unittest.TestCase):
             self.service.register("user@example.com", "+1", "x", "totp",
                                   {"totp"}, self.secret)
 
+    # Verifies profile inference, inaccurate-profile reporting and subsequent confirmation succeed.
     def test_confirm_and_report_profile(self):
         inference = self.service.infer_profile(self.user_id, "192.0.2.2")
         self.assertEqual(inference.country, "Portugal")
         self.service.report_profile_inaccurate(self.user_id)
         self.service.confirm_profile(self.user_id)
 
+    # Verifies confirm_profile fails if no geolocation profile has been inferred yet.
     def test_profile_must_be_inferred_before_confirmation(self):
         service = IdentityService(self.policy, StaticGeo(), master_key=b"k" * 32)
         uid = service.register("x@example.com", "+1", "Password", "totp",
@@ -153,6 +165,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             service.confirm_profile(uid)
 
+    # Verifies short master keys raise ValueError and out-of-range geolocation confidence raises IdentityError.
     def test_invalid_master_key_and_geolocation(self):
         with self.assertRaises(ValueError):
             IdentityService(self.policy, StaticGeo(), master_key=b"short")
@@ -161,6 +174,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             service.infer_profile(uid, "192.0.2.1")
 
+    # Verifies email MFA sign-in issues a challenge code via notifier and returns a valid session once verified.
     def test_email_mfa_sign_in(self):
         service = IdentityService(self.policy, StaticGeo(), Notifier(), master_key=b"k" * 32)
         uid = service.register("email@example.com", "+1", "Password", "email", {"email"})
@@ -173,6 +187,7 @@ class IdentityServiceTests(unittest.TestCase):
                                   code, "email")
         self.assertEqual(service.require_session(session), uid)
 
+    # Verifies phone MFA sign-in issues a challenge code via notifier and returns a valid session once verified.
     def test_phone_mfa_sign_in(self):
         service = IdentityService(self.policy, StaticGeo(), Notifier(), master_key=b"k" * 32)
         uid = service.register("phone@example.com", "+1", "Password", "phone", {"phone"})
@@ -185,6 +200,7 @@ class IdentityServiceTests(unittest.TestCase):
                                   code, "phone")
         self.assertEqual(service.require_session(session), uid)
 
+    # Verifies sign-in rejects unconfigured MFA methods and TOTP users missing an encrypted secret.
     def test_mfa_method_unavailable_and_missing_totp(self):
         service = IdentityService(self.policy, StaticGeo(), master_key=b"k" * 32)
         uid = service.register("method@example.com", "+1", "Password", "email", {"email"})
@@ -202,6 +218,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             service.sign_in("missing@example.com", "Password", "192.0.2.1")
 
+    # Verifies expired email MFA challenges and wrong verification codes are rejected during sign-in.
     def test_expired_email_challenge_and_wrong_code(self):
         service = IdentityService(self.policy, StaticGeo(), Notifier(), master_key=b"k" * 32)
         uid = service.register("challenge@example.com", "+1", "Password", "email", {"email"})
@@ -213,6 +230,7 @@ class IdentityServiceTests(unittest.TestCase):
             service.sign_in("challenge@example.com", "Password", "192.0.2.1",
                             "000000", "email")
 
+    # Verifies TOTP sign-in challenges when code is omitted and creates a valid session when supplied.
     def test_sign_in_challenge_and_success(self):
         with self.assertRaises(ReauthenticationRequired):
             self.service.sign_in("user@example.com", "Password!123", "192.0.2.1")
@@ -220,6 +238,7 @@ class IdentityServiceTests(unittest.TestCase):
                                        totp_code(self.secret), "totp")
         self.assertEqual(self.service.require_session(session), self.user_id)
 
+    # Verifies sign-in requires reauthentication when geolocation confidence indicates a profile mismatch.
     def test_profile_mismatch_challenges(self):
         service = IdentityService(self.policy, StaticGeo(0.5), master_key=b"k" * 32)
         uid = service.register("m@example.com", "+1", "Password", "totp",
@@ -229,6 +248,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             service.sign_in("m@example.com", "Password", "192.0.2.1")
 
+    # Verifies unknown accounts fail sign-in and three consecutive wrong passwords lock the account.
     def test_unknown_account_and_locked_account(self):
         with self.assertRaises(IdentityError):
             self.service.sign_in("unknown@example.com", "Password", "192.0.2.1")
@@ -239,6 +259,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             self.service.sign_in("user@example.com", "Password!123", "192.0.2.1")
 
+    # Verifies a locked account can be unlocked with a valid TOTP code.
     def test_unlock(self):
         for _ in range(3):
             with self.assertRaises(IdentityError):
@@ -246,6 +267,7 @@ class IdentityServiceTests(unittest.TestCase):
         self.service.unlock(self.user_id, "totp", totp_code(self.secret))
         self.assertFalse(self.service.users[self.user_id].locked)
 
+    # Verifies unlocking a locked account fails when an invalid TOTP code is supplied.
     def test_unlock_failure(self):
         for _ in range(3):
             with self.assertRaises(IdentityError):
@@ -253,6 +275,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             self.service.unlock(self.user_id, "totp", "000000")
 
+    # Verifies sensitive-operation reauthentication revokes the old session, issues a new one and grants a scoped proof.
     def test_sensitive_reauthentication_replaces_session(self):
         session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
                                        totp_code(self.secret), "totp")
@@ -268,6 +291,7 @@ class IdentityServiceTests(unittest.TestCase):
                                                     SensitiveOperation.CONTACT_CHANGE.value,
                                                     "email"), self.user_id)
 
+    # Verifies unknown sensitive operations are rejected and proofs cannot be consumed for a different target.
     def test_sensitive_operation_scope_and_expiry(self):
         session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
                                        totp_code(self.secret), "totp")
@@ -281,6 +305,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             self.service.consume_proof(proof, SensitiveOperation.MFA_CHANGE.value, "other")
 
+    # Verifies reauthentication fails with ReauthenticationRequired for wrong password or invalid TOTP code.
     def test_reauthentication_failure_and_unknown_operation(self):
         session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
                                        totp_code(self.secret), "totp")
@@ -293,6 +318,7 @@ class IdentityServiceTests(unittest.TestCase):
                                                   "000000",
                                                   SensitiveOperation.PASSWORD_CHANGE.value)
 
+    # Verifies expired sessions are rejected with ReauthenticationRequired when validated via require_session.
     def test_expired_session_and_proof(self):
         clock = [100.0]
         service = IdentityService(IdentityPolicy(session_seconds=1, proof_seconds=1),
@@ -307,6 +333,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             service.require_session(session)
 
+    # Verifies missing proofs, reused consumed proofs and revoked sessions all raise ReauthenticationRequired.
     def test_missing_revoked_consumed_and_expired_proofs(self):
         session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
                                        totp_code(self.secret), "totp")
@@ -324,6 +351,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             self.service.require_session(session)
 
+    # Verifies the identity service audit chain verifies intact after registration and confirmation events.
     def test_audit_chain(self):
         self.assertTrue(self.service.audit.verify())
 

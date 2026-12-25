@@ -41,6 +41,7 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         connection.close()
         return status, content
 
+    # Verifies the loopback identity dev server handles GET /, POST /register, /confirm-profile and TOTP /signin.
     def test_registration_profile_confirmation_and_sign_in(self):
         status, body = self.request("GET", "/")
         self.assertEqual(status, 200)
@@ -79,6 +80,7 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         self.assertIn("Sign-in succeeded.", body)
         self.assertIsNotNone(devserver.CURRENT_SESSION)
 
+    # Verifies unknown GET/POST routes return 404/400 and duplicate registration returns HTTP 400.
     def test_unknown_routes_and_invalid_registration(self):
         status, body = self.request("GET", "/missing")
         self.assertEqual(status, 404)
@@ -98,6 +100,7 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("Bad request", body)
 
+    # Verifies DevelopmentGeoProvider classifies loopback vs external IPs and main exits cleanly on KeyboardInterrupt.
     def test_development_geo_provider_and_main_keyboard_interrupt(self):
         provider = devserver.DevelopmentGeoProvider()
         loopback = provider.infer("127.0.0.1")

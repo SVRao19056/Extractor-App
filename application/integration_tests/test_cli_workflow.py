@@ -61,10 +61,12 @@ class CliWorkflowTests(unittest.TestCase):
         line = next(x for x in output.splitlines() if x.startswith("report generated: "))
         return openpyxl.load_workbook(line.split(": ", 1)[1]), output
 
+    # Verifies 'report generate' refuses to run (exit 3) before any bank statement has been extracted.
     def test_report_is_refused_before_a_statement_is_loaded(self):
         self.prepare()
         self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
 
+    # Verifies extract -> report generate -> fill unmatched items -> mapping import -> clean re-generation.
     def test_extract_report_correct_and_rerun(self):
         self.prepare()
         self.load_statement()
@@ -83,6 +85,7 @@ class CliWorkflowTests(unittest.TestCase):
         self.assertNotIn("unmatched items:", output)
         self.assertEqual("#N/A", report["Conversion Ranges"]["F3"].value)
 
+    # Verifies 'report verify --all-transactions' passes on a good report and catches a tampered total (exit 1).
     def test_report_totals_reconcile_and_a_wrong_total_is_caught(self):
         self.prepare()
         self.load_statement()
@@ -102,6 +105,7 @@ class CliWorkflowTests(unittest.TestCase):
         failed = self.run_bse("report", "verify", path, expect=1)
         self.assertIn("FAIL  Expenses in the period (row 4)", failed)
 
+    # Verifies category add/delete, keyword rule and item sharing CLI changes flow into the generated report.
     def test_category_rule_and_sharing_changes_reach_the_report(self):
         self.prepare()
         self.load_statement()
@@ -115,6 +119,70 @@ class CliWorkflowTests(unittest.TestCase):
         self.run_bse("category", "delete", "Travel")
         report, _ = self.generate()
         self.assertNotIn("Travel", [c.value for c in report["Rolling Income Expenditure"][3]])
+
+    # Verifies settings validate/show, dry-run and duplicate extract, audit verify, db backup and backfill-source CLI workflows.
+    def test_settings_audit_duplicate_extract_backup_and_backfill(self):
+        self.prepare()
+        self.assertIn("settings OK", self.run_bse("settings", "validate"))
+        self.assertIn('"region": "PT"', self.run_bse("settings", "show"))
+
+        fixture = Env()
+        self.addCleanup(fixture.cleanup)
+        fixture.workbook("statement.xlsx")
+        inbox = self.home / "bse" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True)
+        shutil.copy(fixture.inbox / "statement.xlsx", inbox / "statement.xlsx")
+
+        self.assertIn("status=DRY_RUN", self.run_bse("extract", "statement.xlsx", "--dry-run"))
+        self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
+
+        self.assertIn("status=COMPLETED", self.run_bse("extract", "statement.xlsx"))
+        self.assertIn("status=DUPLICATE", self.run_bse("extract", "statement.xlsx"))
+        self.assertIn("audit chain OK", self.run_bse("audit", "verify"))
+
+        backup_out = self.run_bse("db", "backup")
+        self.assertIn("database backup:", backup_out)
+        backup_path = Path(backup_out.split("database backup: ", 1)[1].strip())
+        self.assertTrue(backup_path.is_file())
+
+        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "Montepio"))
+
+    # Verifies budget item/income CRUD, mapping exclude, category rename/move and sequential report placement CLI workflows.
+    def test_budget_crud_exclude_category_tree_and_report_place(self):
+        self.prepare()
+        self.load_statement()
+        self.assertIn("Utility", self.run_bse("budget", "categories", "list"))
+
+        self.assertIn("budget item added", self.run_bse(
+            "budget", "item", "add", "--description", "Water", "--major", "Utility",
+            "--minor", "Power", "--frequency", "Monthly", "--amount", "25.50"))
+        items_out = self.run_bse("budget", "item", "list")
+        self.assertIn("Water", items_out)
+        water_id = next(line.split("\t")[0] for line in items_out.splitlines() if "Water" in line)
+        self.assertIn("budget item changed", self.run_bse("budget", "item", "change", water_id, "--amount", "30"))
+        self.assertIn("budget item deleted", self.run_bse("budget", "item", "delete", water_id))
+
+        self.assertIn("budget income added", self.run_bse(
+            "budget", "income", "add", "--description", "Bonus", "--amount", "100"))
+        income_out = self.run_bse("budget", "income", "list")
+        self.assertIn("Bonus", income_out)
+        bonus_id = next(line.split("\t")[0] for line in income_out.splitlines() if "Bonus" in line)
+        self.assertIn("budget income changed", self.run_bse("budget", "income", "change", bonus_id, "--description", "Award"))
+        self.assertIn("budget income deleted", self.run_bse("budget", "income", "delete", bonus_id))
+
+        self.assertIn("excluded from the shared total", self.run_bse("mapping", "exclude", "Utility"))
+        self.run_bse("category", "add", "Leisure")
+        self.run_bse("category", "rename", "Leisure", "--to", "Hobbies")
+        self.run_bse("category", "move", "Hobbies", "--parent", "Health")
+        self.assertIn("  Hobbies", self.run_bse("category", "list"))
+
+        sample = self.home / "sample.xlsx"
+        openpyxl.Workbook().save(sample)
+        first = self.run_bse("report", "place", sample)
+        second = self.run_bse("report", "place", sample)
+        self.assertIn("report placed:", first)
+        self.assertIn("report placed:", second)
+        self.assertNotEqual(first.strip().splitlines()[-1], second.strip().splitlines()[-1])
 
 
 if __name__ == "__main__":
