@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import __version__, logs
+from .backup import backup_database
 from .bank import resolve_bank, source_hash
 from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
@@ -595,6 +596,28 @@ def cmd_keys_init(args) -> int:
     return 0
 
 
+def _change_reason(args) -> str | None:
+    """A label for the backup when the command can change data or schema, else None."""
+    fn = args.fn
+    if fn is cmd_extract:
+        return None if args.dry_run else "extract"
+    if fn in (cmd_db_migrate, cmd_db_backfill_source, cmd_mapping, cmd_exclude):
+        return {cmd_db_migrate: "migrate", cmd_db_backfill_source: "backfill",
+                cmd_mapping: "mapping", cmd_exclude: "exclude"}[fn]
+    for command, attribute in ((cmd_category, "category_action"), (cmd_rule, "rule_action"),
+                               (cmd_share, "share_action"), (cmd_budget, "budget_action")):
+        if fn is command:
+            action = getattr(args, attribute)
+            return None if action == "list" else f"{attribute.split('_')[0]}-{action}"
+    return None
+
+
+def cmd_db_backup(args) -> int:
+    copy = backup_database(_load(args).database, "manual")
+    print(f"database backup: {copy}" if copy else "no database to back up")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bse", description="Bank statement Extract agent")
     p.add_argument("--version", action="version", version=f"bse {__version__}")
@@ -626,6 +649,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("db", help="database")
     dd = d.add_subparsers(dest="sub", required=True)
     dd.add_parser("migrate", parents=[common]).set_defaults(fn=cmd_db_migrate)
+    dd.add_parser("backup", parents=[common], help="copy the database now").set_defaults(fn=cmd_db_backup)
     backfill = dd.add_parser("backfill-source", parents=[common])
     backfill.add_argument("--bank", required=True)
     backfill.set_defaults(fn=cmd_db_backfill_source)
@@ -714,6 +738,17 @@ def main(argv: list[str] | None = None) -> int:
 
     args = p.parse_args(argv)
     try:
+        reason = _change_reason(args)
+        settings = None
+        if reason:
+            try:
+                settings = _load(args)
+            except BseError:
+                pass  # the command loads the same settings, reports the error and changes nothing
+        if settings:
+            copy = backup_database(settings.database, reason)  # a failure here stops the command
+            if copy:
+                print(f"database backup: {copy}")
         return args.fn(args)
     except BseError as exc:
         _report(exc)

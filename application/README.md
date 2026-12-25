@@ -43,6 +43,12 @@ otherwise it exits with code 1 and renames the file `<name>-FAILED.xlsx`. `repor
 `python scripts/bse_local.py integration` runs the command workflow and Selenium tests
 (first: `python -m pip install -r application/requirements-integration.txt`).
 
+## Database backups
+Before `extract`, `watch`, `db migrate` and any command that edits mappings, categories, rules, sharing or the budget,
+the SQLite database is copied to the `backups` folder beside it. If the copy fails, nothing is changed.
+`python scripts/bse_local.py db backup` takes one on demand. To restore, stop the watcher and copy the chosen file over
+the database (back up the current one first). Backups hold your financial data and are never deleted automatically.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

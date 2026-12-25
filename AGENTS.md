@@ -24,3 +24,17 @@ For every application change in this repository:
 - State the platform and model that actually made the commit, as reported by the running tool. Never copy them
   from an earlier commit or guess; write `unknown` for anything the tool does not report.
 - If the model is not Claude, do not use the `Claude : ` prefix; start the subject with that model's name instead.
+
+## Database backups
+
+- Back up the database before any change to its data or schema, and tell the user where the copy is.
+- `bse` commands that change data do this themselves. Before anything else that can change it (direct SQL, a
+  script, a restore), run `python scripts/bse_local.py db backup` first and stop if it fails.
+- Take the same care with any new command or migration: route it through `backup_database`.
+- Never delete backups or restore one without the user's approval.
+
+## Delivering changes
+
+- Never commit or push directly to `main`.
+- Put each change on its own branch from an up-to-date `main`, and merge it only through a pull request.
+- Say in the pull request if it includes a database migration.

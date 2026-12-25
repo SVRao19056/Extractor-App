@@ -175,6 +175,9 @@ No PII or raw statement values are recorded here.
 | 168 | 2026-12-25 | Claude | Verification | Linux sandbox: 189 unit tests and 6 integration tests (2 in headless Chromium) passed. Coverage 89%, below the 95% target. Not run on Windows or PostgreSQL. | P-053 |
 | 169 | 2026-12-25 | User | Prompt received | Autonomous commits must record the platform, model and version. | P-054 |
 | 170 | 2026-12-25 | Claude | File changed | Added platform and model trailers to the commit rules in `AGENTS.md`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-054 |
+| 171 | 2026-12-25 | User | Prompt received | Deliver all future updates through a branch and pull request so they can be reverted. | P-055 |
+| 172 | 2026-12-25 | User | Prompt received | Back up the database when its data or schema changes. | P-056 |
+| 173 | 2026-12-25 | Claude | File changed | Automatic SQLite backup before changing commands and watched files; `db backup` command; backup and delivery rules in `AGENTS.md`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-056 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
