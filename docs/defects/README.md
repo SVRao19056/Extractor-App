@@ -23,6 +23,7 @@ Security detail stays in the [flaw register](../design/06_flaw_and_security_regi
 | DEF-011 | 2026-12-23 | Bash install instructions did not work on Windows | User | Claude | Merged | P-040 |
 | DEF-012 | 2026-12-24 | Defects found in manual testing of the report | User | Claude | Merged | Git 2a14038 |
 | DEF-013 | 2026-12-25 | An update archive overwrote newer code and broke a test | User | Claude (Claude Sonnet 5.6) | Merged | P-052, F-006 |
+| DEF-014 | 2026-12-26 | Personal notes with a statement file name, and a coverage data file, were in the repository | User | Claude (Claude Sonnet 5.6) | Merged | P-061 |
 
 ## Detected by agents
 
@@ -31,4 +32,4 @@ Security detail stays in the [flaw register](../design/06_flaw_and_security_regi
 | DEF-101 | 2026-12-24 | Four bugs found by hardening tests (single-date reports, long file names, report reuse) | Not stated | Not stated | Merged | Git bdb480e |
 | DEF-102 | 2026-12-25 | Old template headings could stay beside category columns | Claude (Claude Sonnet 5.6) | Claude (Claude Sonnet 5.6) | Merged | F-004 |
 | DEF-103 | 2026-12-25 | Transaction tab not rewritten without a vendor master | Claude (Claude Sonnet 5.6) | Claude (Claude Sonnet 5.6) | Merged | F-005 |
-| DEF-104 | 2026-12-25 | Re-scanning masked text can mask it again and break vendor matching | Gemini Helium (High) | - | Open | F-007 |
+| DEF-104 | 2026-12-25 | Re-scanning masked text can mask it again and break vendor matching | Gemini Helium (High) | Claude (Claude Sonnet 5.6) | Merged | F-007 |

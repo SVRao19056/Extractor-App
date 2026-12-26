@@ -66,3 +66,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-058 | 58_comment_tests.md | Add comments describing what each test verifies across all test files |
 | P-059 | 59_feature_enhancements_readme.md | Record feature enhancements by proposer and agent |
 | P-060 | 60_release_records.md | Release records, labels and collated release report |
+| P-061 | 61_backups_redaction_cleanup.md | Backup limit, post-merge backup, masking fix, cleanup |

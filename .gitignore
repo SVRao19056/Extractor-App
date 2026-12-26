@@ -14,3 +14,9 @@ __pycache__/
 *.pyc
 *.egg-info/
 .DS_Store
+
+# generated and personal files
+.coverage
+.coverage.*
+*.code-workspace
+bse_update/

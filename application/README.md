@@ -44,10 +44,15 @@ otherwise it exits with code 1 and renames the file `<name>-FAILED.xlsx`. `repor
 (first: `python -m pip install -r application/requirements-integration.txt`).
 
 ## Database backups
+After every merged pull request: enable the hook once with `git config core.hooksPath scripts/git-hooks`. Each
+`git pull` on `main` that brings in changes then backs up the database. It does not run for `git pull --rebase`, and it
+replaces any hooks in `.git/hooks`.
+
 Before `extract`, `watch`, `db migrate` and any command that edits mappings, categories, rules, sharing or the budget,
 the SQLite database is copied to the `backups` folder beside it. If the copy fails, nothing is changed.
 `python scripts/bse_local.py db backup` takes one on demand. To restore, stop the watcher and copy the chosen file over
-the database (back up the current one first). Backups hold your financial data and are never deleted automatically.
+the database (back up the current one first). Backups hold your financial data. Only the newest 10 are
+kept; change `backup_retain` under `[database]` in `application/settings/<environment>.toml` (1 to 1000).
 
 ## Quick start (development, SQLite)
 ```bash

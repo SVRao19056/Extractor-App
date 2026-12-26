@@ -4,6 +4,7 @@ schema_version = 1
 name = "dev"
 
 [database]
+backup_retain = 10   # newest database backups kept; older ones are deleted
 driver = "sqlite"
 path   = "~/.local/share/bse/dev.sqlite3"   # outside the repository; created with mode 600
 

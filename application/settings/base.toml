@@ -31,3 +31,6 @@ folder = "bse"
 
 [watcher]
 poll_seconds = 5
+
+[database]
+backup_retain = 10   # newest database backups kept; older ones are deleted

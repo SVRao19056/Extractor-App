@@ -4,6 +4,7 @@ schema_version = 1
 name = "test"
 
 [database]
+backup_retain = 10   # newest database backups kept; older ones are deleted
 driver = "postgres"
 host = "localhost"
 port = 5432

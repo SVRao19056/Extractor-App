@@ -19,7 +19,8 @@ LIMIT_KEYS = ("max_file_bytes", "max_uncompressed_bytes", "max_zip_entries", "ma
 # keys allowed in the base and environment layers
 SECTION_KEYS: dict[str, frozenset[str]] = {
     "environment": frozenset({"name"}),
-    "database": frozenset({"driver", "path", "host", "port", "dbname", "user", "sslmode", "sslrootcert"}),
+    "database": frozenset({"driver", "path", "host", "port", "dbname", "user", "sslmode", "sslrootcert",
+                           "backup_retain"}),
     "files": frozenset({"inbox", "quarantine", "archive", "errors", "duplicate", "after_success"}),
     "reports": frozenset({"directory", "folder"}),
     "watcher": frozenset({"poll_seconds"}),
@@ -147,6 +148,9 @@ def _validate(cfg: dict, env: str) -> None:
             raise bad("database.sslmode must be verify-full (SEC-08)")  # TLS with verification off localhost
     else:
         raise BseError("E-CFG-MISSING", "database.driver must be sqlite or postgres")
+    retain = db.setdefault("backup_retain", 10)
+    if not isinstance(retain, int) or isinstance(retain, bool) or not 1 <= retain <= 1000:
+        raise bad("database.backup_retain must be an integer from 1 to 1000")
     files = cfg.get("files", {})
     for k in ("inbox", "quarantine", "after_success"):
         if not files.get(k):

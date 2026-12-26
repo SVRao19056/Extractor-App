@@ -29,6 +29,7 @@ class PiiScanner:
     def __init__(self, rules: list[PiiRule], hasher: PiiHasher, global_action: str = "redact", min_part_len: int = 4):
         self._rules = list(rules)
         self._hasher = hasher
+        self._token = re.compile(rf"\[PII:[A-Z0-9_]+:[0-9a-f]{{{hasher.token_hex_len}}}\]")
         self._flag_all = global_action == "flag"
         self._min_part = min_part_len
         self._seed_words: dict[str, list[str]] = {}
@@ -61,6 +62,10 @@ class PiiScanner:
         for rule in self._seed_rules + self._rules:
             spans.extend(rule.find(text, folded))
         # longest span wins, ties by priority then rule id
+        # Text that is already a redaction token stays as it is: its hex can look like a phone or account
+        # number, and masking it again would stop it matching what was stored before (flaw F-007).
+        tokens = [m.span() for m in self._token.finditer(text)]
+        spans = [s for s in spans if not any(a <= s.start and s.end <= b for a, b in tokens)]
         chosen: list[Span] = []
         for s in sorted(spans, key=lambda s: (-(s.end - s.start), -s.priority, s.rule_id, s.start)):
             if all(s.end <= c.start or s.start >= c.end for c in chosen):

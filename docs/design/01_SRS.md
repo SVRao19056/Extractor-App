@@ -287,3 +287,5 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **REP-R5** Each imported transaction records a keyed hash of its bank name.
 - **REP-R6** A report is reported as successful only after its totals reconcile with its transactions.
 - **DB-R1** The database is backed up before its data or schema changes; if the backup fails, the change does not run.
+- **DB-R2** Only the newest `database.backup_retain` backups are kept; the number is set per environment (default 10).
+- **DB-R3** The database is backed up after every merged pull request, when the merge reaches the local `main`.

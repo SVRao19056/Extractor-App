@@ -31,6 +31,10 @@ class PiiHasher:
         msg = domain.encode("utf-8") + _SEP + normalise(domain, value).encode("utf-8")
         return hmac.new(self._key, msg, hashlib.sha256).hexdigest()
 
+    @property
+    def token_hex_len(self) -> int:
+        return self._n
+
     def token(self, category: str, value: str) -> str:
         digest = self.hash_field(f"pii_token:{category}", value)
         return f"[PII:{category}:{digest[:self._n]}]"

@@ -613,7 +613,7 @@ def _change_reason(args) -> str | None:
 
 
 def cmd_db_backup(args) -> int:
-    copy = backup_database(_load(args).database, "manual")
+    copy = backup_database(_load(args).database, args.label)
     print(f"database backup: {copy}" if copy else "no database to back up")
     return 0
 
@@ -649,7 +649,9 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("db", help="database")
     dd = d.add_subparsers(dest="sub", required=True)
     dd.add_parser("migrate", parents=[common]).set_defaults(fn=cmd_db_migrate)
-    dd.add_parser("backup", parents=[common], help="copy the database now").set_defaults(fn=cmd_db_backup)
+    manual = dd.add_parser("backup", parents=[common], help="copy the database now")
+    manual.add_argument("--label", choices=("manual", "merge"), default="manual")
+    manual.set_defaults(fn=cmd_db_backup)
     backfill = dd.add_parser("backfill-source", parents=[common])
     backfill.add_argument("--bank", required=True)
     backfill.set_defaults(fn=cmd_db_backfill_source)
