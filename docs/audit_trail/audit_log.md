@@ -186,6 +186,8 @@ No PII or raw statement values are recorded here.
 | 179 | 2026-12-25 | User | Prompt received | Add comments for each test describing what is being tested. | P-058 |
 | 180 | 2026-12-25 | Gemini Helium (High) | File changed | Added a `#` comment describing what is tested directly above every `def test_` method across all 19 test files (17 in `application/tests/`, 2 in `application/integration_tests/`). Recorded `P-058` in `docs/prompts/58_comment_tests.md` and `docs/prompts/README.md`. No test logic or production code changed. | P-058 |
 | 181 | 2026-12-25 | Gemini Helium (High) | Verification | Windows (`bse-venv`, Python 3.13.14): comment audit found zero missing comments; 216 unit tests passed (2 skips), `bse` statement coverage 99% (3,790 stmts, 38 missed, excl. `persistence/postgres.py`); `bse.identity` branch coverage gate 96% (28 tests OK); 8 integration tests passed (2 Selenium skips). Platform: Antigravity, Windows. Model: Gemini Helium (High) (unknown). | P-058 |
+| 182 | 2026-12-26 | User | Prompt received | Separate feature, enhancement and defect records by proposer and agent, collated into release reports; releases labelled environment-date-increment. | P-060 |
+| 183 | 2026-12-26 | Claude | File created | Three record files, `scripts/release.py`, release guide and tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-060 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
