@@ -289,3 +289,5 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **DB-R1** The database is backed up before its data or schema changes; if the backup fails, the change does not run.
 - **DB-R2** Only the newest `database.backup_retain` backups are kept; the number is set per environment (default 10).
 - **DB-R3** The database is backed up after every merged pull request, when the merge reaches the local `main`.
+- **BUD-R2** Changes to income, budget items, categories and sharing are kept as versions with timestamped identifiers.
+- **BUD-R3** A dated report uses the budget version in effect in each month of the range.

@@ -802,3 +802,5 @@ Migration `0012` adds the transaction source. Tests: `application/tests` (unit),
 
 `backup` copies the SQLite database (checked with `quick_check`) before changing commands and watched files. PostgreSQL is
 not covered.
+
+`history` records budget versions and rebuilds past budgets (migration `0013`): see [budget_versioning.md](budget_versioning.md).

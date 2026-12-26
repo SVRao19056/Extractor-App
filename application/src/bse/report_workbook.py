@@ -9,6 +9,7 @@ from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from . import history
 from . import budget, headings, mapping, period_sheet, summary
 from .errors import BseError
 from .report_check import check_report
@@ -161,6 +162,54 @@ def _write_income(wb, repo, date_to: str) -> None:
         ws.column_dimensions[column].width = width
 
 
+def _write_budget_history(wb, data: dict, past, database_path) -> None:
+    """Per month: the version that applied, budgeted and actual figures; then what each version changed."""
+    title = "Budget History"
+    if title in wb.sheetnames:
+        del wb[title]
+    ws = wb.create_sheet(title)
+    ws.append(["Month", "Budget Version", "Effective From", "Budgeted Expense (€)", "Actual Expense (€)",
+               "Difference (€)", "Budgeted Income (as entered)", "Deposits (€)"])
+    repo = SqliteRepository(str(database_path))
+    repo.connect()
+    try:
+        used = {}
+        for month in data["months"]:
+            key = month["month"]
+            info = past.month(key)
+            version = info["version"]
+            used[version["version_id"]] = version
+            flows = repo._execute(
+                "SELECT COALESCE(SUM(CASE WHEN amount_minor<0 THEN -amount_minor ELSE 0 END),0),"
+                "COALESCE(SUM(CASE WHEN amount_minor>0 THEN amount_minor ELSE 0 END),0) "
+                "FROM statement_transaction WHERE movement_date BETWEEN ? AND ?",
+                (f"{key}-01", history._month_end(key, past.end)))[0]
+            planned = round(sum(info["budgets"].values()), 2)
+            ws.append([key, version["version_id"],
+                       "start" if version["effective_from"] == history.START else version["effective_from"],
+                       planned, flows[0] / 100, round(planned - flows[0] / 100, 2), info["income"], flows[1] / 100])
+            for column in (4, 5, 6, 8):
+                ws.cell(ws.max_row, column).number_format = EURO
+        ws.append([])
+        ws.append(["Version", "Recorded (UTC)", "Reason", "Entry", "Change", "Before", "After"])
+        heading = ws.max_row
+        for version_id, version in used.items():
+            if version["effective_from"] == history.START:
+                ws.append([version_id, version["created_at"][:19], version["reason"], "first recorded budget"])
+                continue
+            for change in history.changes_of(repo, version_id):
+                name, before, after = history.describe(change)
+                ws.append([version_id, version["created_at"][:19], version["reason"]])
+                for column, value in enumerate((name, change["operation"], before, after), start=4):
+                    mapping.set_text(ws.cell(ws.max_row, column), value)
+    finally:
+        repo.close()
+    for cell in (*ws[1], *ws[heading]):
+        cell.font = Font(bold=True)
+    for column, width in zip("ABCDEFGH", (24, 26, 18, 44, 20, 22, 28, 22)):
+        ws.column_dimensions[column].width = width
+
+
 def _write_rolling(ws, data: dict) -> None:
     """Draw the table from scratch, so that no column or colour survives from the template."""
     for merged in list(ws.merged_cells.ranges):
@@ -280,11 +329,13 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
 def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, shown_to,
                          unmatched_path) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
-    new, incomplete = mapping.unmatched(repo, date_from, date_to)
+    _, incomplete = mapping.unmatched(repo, date_from, date_to)
     keep = []
     # Without a vendor master that tab is left as it is; the transaction tab is still written.
+    if "Conversion Ranges" in wb.sheetnames:
+        period_sheet.drop_helper_columns(wb["Conversion Ranges"])
     if "Conversion Ranges" in wb.sheetnames and mapping.master_rows(repo):
-        period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo, new)
+        period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo)
         keep.append("Conversion Ranges")
     statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
     if period_ws is not None and shown_from and shown_to:
@@ -301,7 +352,7 @@ def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, sh
 
 
 def create_verified_report(database_path, template_path, output_path, date_from=None, date_to=None,
-                           unmatched_path=None, plan=None, sources=None) -> tuple[Path, list]:
+                           unmatched_path=None, plan=None, sources=None, current_budget=False) -> tuple[Path, list]:
     """Create a report and reconcile it. A report that fails is renamed '<name>-FAILED.xlsx'.
 
     Returns (path of the file, check results). The caller may report success only when no result is False.
@@ -318,7 +369,7 @@ def create_verified_report(database_path, template_path, output_path, date_from=
     finally:
         repo.close()
     path = create_report(database_path, template_path, output_path, date_from, date_to, unmatched_path,
-                         plan, sources)
+                         plan, sources, current_budget)
     try:
         # The rolling summary runs from the first transaction, so it is comparable only with nothing earlier.
         results = check_report(path, all_transactions=not earlier, expected=(count, net / 100))
@@ -332,7 +383,22 @@ def create_verified_report(database_path, template_path, output_path, date_from=
 def create_report(database_path: str | Path, template_path: str | Path, output_path: str | Path,
                   date_from: str | None = None, date_to: str | None = None,
                   unmatched_path: str | Path | None = None, plan: str | None = None,
-                  sources: dict | None = None) -> Path:
+                  sources: dict | None = None, current_budget: bool = False) -> Path:
+    """With dates entered, the budget is the version in effect then (unless current_budget)."""
+    repo = SqliteRepository(str(database_path))
+    repo.connect()
+    try:
+        dated = bool(date_from or date_to) and not current_budget
+        end = _report_range(repo, date_from, date_to)[3] if dated else None
+    finally:
+        repo.close()
+    with history.budget_as_of(Path(database_path), end, plan) as past:
+        return _build_report(past.database if past else database_path, template_path, output_path,
+                             date_from, date_to, unmatched_path, plan, sources, past)
+
+
+def _build_report(database_path, template_path, output_path, date_from, date_to, unmatched_path, plan,
+                  sources, past) -> Path:
     template_path = Path(template_path)
     output_path = Path(output_path)
     wb = openpyxl.load_workbook(template_path)
@@ -347,11 +413,14 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     repo.connect()
     try:
         date_from, date_to, shown_from, shown_to = _report_range(repo, date_from, date_to)
-        data = summary.rolling_summary(repo, plan, shown_to)
+        data = summary.rolling_summary(repo, plan, shown_to,
+                                       (lambda month: past.month(month)["budgets"]) if past else None)
     finally:
         repo.close()
     categories = data["budgets"]
     _write_rolling(wb["Rolling Income Expenditure"], data)
+    if past:
+        _write_budget_history(wb, data, past, database_path)
     # The verification reads the category tree from this tab, so it is always written.
     _write_categories(wb["Categories"] if "Categories" in wb.sheetnames else wb.create_sheet("Categories"),
                       data["budget_tree"])

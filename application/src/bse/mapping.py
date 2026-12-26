@@ -93,6 +93,8 @@ def seed_from_workbook(repo, path, scanner=None) -> dict:
             master.append((str(name), _clean(vendor) or _clean(fb_vendor),
                            _clean(category) or _clean(fb_category)))
 
+    has_ignore_list = any(match_key(value) == "ignore list"
+                          for row in wb["Conversion Ranges"].iter_rows(max_row=2, values_only=True) for value in row)
     rules = []
     for ws in wb.worksheets:
         if match_key(ws["A1"].value) == "keyword / pattern":
@@ -115,13 +117,14 @@ def seed_from_workbook(repo, path, scanner=None) -> dict:
 
     def work():
         repo._execute("DELETE FROM vendor_master")
-        repo._execute("DELETE FROM vendor_ignore")
+        if has_ignore_list:  # a generated report has no such column: keep the stored list
+            repo._execute("DELETE FROM vendor_ignore")
         for order, (name, vendor, category) in enumerate(master):
             stored = _stored(name, scanner)
             repo._execute(
                 "INSERT INTO vendor_master (sort_order,description,match_key,vendor_name,category) "
                 f"VALUES ({ph},{ph},{ph},{ph},{ph})", (order, stored, match_key(stored), vendor, category))
-        for pattern in dict.fromkeys(ignore):
+        for pattern in dict.fromkeys(ignore) if has_ignore_list else ():
             repo._execute(f"INSERT INTO vendor_ignore (pattern) VALUES ({ph})", (pattern,))
         repo._execute("DELETE FROM vendor_rule")
         for number, row in enumerate(rules):

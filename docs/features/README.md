@@ -26,6 +26,7 @@ report was recorded. Refs are prompt numbers (`docs/prompts`), flaw register IDs
 | FEAT-016 | 2026-12-25 | Keep a configurable number of database backups | User | Claude (Claude Sonnet 5.6) | Merged | P-059 |
 | FEAT-017 | 2026-12-25 | Database backup after every merged pull request | User | Claude (Claude Sonnet 5.6) | Merged | P-059 |
 | FEAT-018 | 2026-12-26 | Release records, release labels and collated release report | User | Claude (Claude Sonnet 5.6) | Merged | P-060 |
+| FEAT-019 | 2026-12-26 | Budget version history; dated reports use the budget in effect, with a Budget History tab | User | Claude (Claude Sonnet 5.6) | Merged | P-062 |
 
 ## Proposed by agents
 
