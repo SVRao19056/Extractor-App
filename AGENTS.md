@@ -38,3 +38,11 @@ For every application change in this repository:
 - Never commit or push directly to `main`.
 - Put each change on its own branch from an up-to-date `main`, and merge it only through a pull request.
 - Say in the pull request if it includes a database migration.
+
+## Release records and releases
+
+- Every pull request adds its rows to `docs/features/README.md`, `docs/enhancements/README.md` or
+  `docs/defects/README.md`, naming who proposed or reported it and the agent that did the work. Keep the columns,
+  never reuse an ID, and set `Status` to `Merged` for work the pull request delivers.
+- Release with `python scripts/release.py create <environment> --push`; labels are `<environment>-<YYYYMMDD>-<NN>`.
+  Never release without the user's request, and never change or delete a release branch.

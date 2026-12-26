@@ -64,3 +64,5 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-056 | 56_database_backup.md | Back up the database before data or schema changes |
 | P-057 | 57_improve_test_coverage.md | Improve unit tests and integration test coverage, following AGENTS.md and docs conventions |
 | P-058 | 58_comment_tests.md | Add comments describing what each test verifies across all test files |
+| P-059 | 59_feature_enhancements_readme.md | Record feature enhancements by proposer and agent |
+| P-060 | 60_release_records.md | Release records, labels and collated release report |
