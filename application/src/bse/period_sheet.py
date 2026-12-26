@@ -11,8 +11,21 @@ from . import mapping
 MONEY = "0.00"
 
 
-def write_conversion_ranges(ws, repo, new_items: list[str]) -> None:
-    for row in ws.iter_rows(min_row=2, max_col=7):
+def drop_helper_columns(ws) -> None:
+    """Remove columns F to H (unmatched items, ignore list, note): working aids, not report content.
+
+    Unmatched items are reported in their own workbook; the ignore list is kept in the database.
+    """
+    for merged in list(ws.merged_cells.ranges):
+        if merged.max_col >= 6:
+            ws.unmerge_cells(str(merged))
+    ws.delete_cols(6, 3)
+    for letter in "FGH":
+        ws.column_dimensions.pop(letter, None)
+
+
+def write_conversion_ranges(ws, repo) -> None:
+    for row in ws.iter_rows(min_row=2, max_col=5):
         for cell in row:
             cell.value = None
     resolve = mapping.resolver(repo)
@@ -20,11 +33,6 @@ def write_conversion_ranges(ws, repo, new_items: list[str]) -> None:
         # B and C show what applies (keyword rules first); D and E keep the master's own values.
         for col, value in enumerate((description, *resolve(description), vendor, category), start=1):
             mapping.set_text(ws.cell(number, col), value)
-    for number, value in enumerate(new_items or ["#N/A"], start=2):
-        ws.cell(number, 6).value = value
-        ws.cell(number, 6).data_type = "s"
-    for number, value in enumerate(mapping.ignore_patterns(repo), start=2):
-        mapping.set_text(ws.cell(number, 7), value)
 
 
 def period_rows(repo, date_from: str, date_to: str) -> tuple[list, list]:

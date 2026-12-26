@@ -82,8 +82,8 @@ class MappingTests(unittest.TestCase):
         self.assertEqual(("LIDL", "Grocery"), resolve("COMPRA LIDL"))
         self.assertEqual((None, None), resolve("COMPRA   NEW SHOP"))
         wb, unmatched = self.report("first")
-        self.assertEqual("COMPRA   NEW SHOP", wb["Conversion Ranges"]["F3"].value)
-        self.assertEqual("Adjustments", wb["Conversion Ranges"]["G3"].value)
+        self.assertEqual(5, wb["Conversion Ranges"].max_column)
+        self.assertEqual(["adjustments"], [p.casefold() for p in mapping.ignore_patterns(self.repo)])
         items = openpyxl.load_workbook(unmatched).active
         self.assertEqual("COMPRA   NEW SHOP", items["A2"].value)
 
@@ -105,7 +105,7 @@ class MappingTests(unittest.TestCase):
         report, again = self.report("second")
         conversion = report["Conversion Ranges"]
         self.assertFalse(again.exists())
-        self.assertEqual("#N/A", conversion["F3"].value)
+        self.assertEqual(5, conversion.max_column)
         self.assertEqual(["COMPRA   NEW SHOP", "Shop", "Restaurant", "Shop", "Restaurant"],
                          [conversion.cell(5, c).value for c in range(1, 6)])
 
@@ -154,6 +154,15 @@ class MappingTests(unittest.TestCase):
         self.assertNotIn("COMPRA   NEW SHOP", mapping.unmatched(self.repo, "2026-12-01", "2026-12-02")[1])
 
     # Verifies formula-like text starting with '=' is written with string data_type to prevent formula injection.
+    # Seeding from a workbook without the Ignore List column must not wipe the stored list.
+    def test_seeding_a_report_keeps_the_ignore_list(self):
+        wb = openpyxl.load_workbook(self.manual)
+        wb["Conversion Ranges"].delete_cols(6, 3)
+        trimmed = self.env.tmp / "trimmed.xlsx"
+        wb.save(trimmed)
+        mapping.seed_from_workbook(self.repo, trimmed)
+        self.assertEqual(["Adjustments"], mapping.ignore_patterns(self.repo))
+
     def test_formula_like_description_is_written_as_text(self):
         wb = openpyxl.Workbook()
         mapping.set_text(wb.active["A1"], "=1+1")

@@ -73,3 +73,6 @@ transactions.
 ## Toward a UI
 `bse.categories`, `bse.budget`, `bse.mapping` and `bse.summary.rolling_summary` work without a spreadsheet; the workbook
 writers render their results. The period tab's layout totals are still computed inside its writer.
+
+The report's `Conversion Ranges` tab has columns A to E only. Unmatched items go to the unmatched workbook, and the
+ignore list stays in the database.

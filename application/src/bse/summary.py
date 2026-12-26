@@ -7,7 +7,7 @@ from . import budget, mapping
 from .errors import BseError
 
 
-def rolling_summary(repo, plan: str | None = None, date_to: str | None = None) -> dict:
+def rolling_summary(repo, plan: str | None = None, date_to: str | None = None, budget_for=None) -> dict:
     """Columns follow the major category master at the moment of the call."""
     columns = budget.major_categories(repo)
     if not columns:
@@ -37,10 +37,11 @@ def rolling_summary(repo, plan: str | None = None, date_to: str | None = None) -
     months = []
     for key in sorted(spent):
         values = {}
+        month_budget = budget_for(key) if budget_for else monthly_budget  # the version in effect that month
         for column in columns:
             current = spent[key].get(column, 0.0)
             total[column] += current
-            allowed[column] += monthly_budget.get(column, 0.0)
+            allowed[column] += month_budget.get(column, 0.0)
             values[column] = {"current": round(current, 2), "ytd": round(allowed[column] - total[column], 2)}
         months.append({"month": key, "values": values})
     _, rate = budget.active_plan(repo, plan)

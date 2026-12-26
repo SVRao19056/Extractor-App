@@ -24,6 +24,7 @@ Security detail stays in the [flaw register](../design/06_flaw_and_security_regi
 | DEF-012 | 2026-12-24 | Defects found in manual testing of the report | User | Claude | Merged | Git 2a14038 |
 | DEF-013 | 2026-12-25 | An update archive overwrote newer code and broke a test | User | Claude (Claude Sonnet 5.6) | Merged | P-052, F-006 |
 | DEF-014 | 2026-12-26 | Personal notes with a statement file name, and a coverage data file, were in the repository | User | Claude (Claude Sonnet 5.6) | Merged | P-061 |
+| DEF-015 | 2026-12-26 | Report's Conversion Ranges tab showed the unmatched, ignore list and note columns | User | Claude (Claude Sonnet 5.6) | Merged | P-063 |
 
 ## Detected by agents
 
