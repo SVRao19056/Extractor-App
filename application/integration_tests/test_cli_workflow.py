@@ -83,7 +83,7 @@ class CliWorkflowTests(unittest.TestCase):
         self.run_bse("mapping", "import", unmatched)
         report, output = self.generate()
         self.assertNotIn("unmatched items:", output)
-        self.assertEqual("#N/A", report["Conversion Ranges"]["F3"].value)
+        self.assertEqual(5, report["Conversion Ranges"].max_column)
 
     # Verifies 'report verify --all-transactions' passes on a good report and catches a tampered total (exit 1).
     def test_report_totals_reconcile_and_a_wrong_total_is_caught(self):

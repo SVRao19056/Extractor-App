@@ -193,6 +193,8 @@ No PII or raw statement values are recorded here.
 | 186 | 2026-12-26 | User | Prompt received | Version the budget and report past periods with the budget active then; document the design. | P-062 |
 | 187 | 2026-12-26 | Claude | Decision | Store changed rows with their full new value per version, not before/after diffs or full copies. | P-062 |
 | 188 | 2026-12-26 | Claude | File changed | Migration 0013, `history.py`, as-of reports, version commands, design document. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-062 |
+| 189 | 2026-12-26 | User | Prompt received | Delete columns F, G and H from Conversion Ranges in the report. | P-063 |
+| 190 | 2026-12-26 | Claude | File changed | Report drops those columns; seeding a workbook without an Ignore List keeps the stored list. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-063 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

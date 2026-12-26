@@ -329,11 +329,13 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
 def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, shown_to,
                          unmatched_path) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
-    new, incomplete = mapping.unmatched(repo, date_from, date_to)
+    _, incomplete = mapping.unmatched(repo, date_from, date_to)
     keep = []
     # Without a vendor master that tab is left as it is; the transaction tab is still written.
+    if "Conversion Ranges" in wb.sheetnames:
+        period_sheet.drop_helper_columns(wb["Conversion Ranges"])
     if "Conversion Ranges" in wb.sheetnames and mapping.master_rows(repo):
-        period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo, new)
+        period_sheet.write_conversion_ranges(wb["Conversion Ranges"], repo)
         keep.append("Conversion Ranges")
     statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
     if period_ws is not None and shown_from and shown_to:
