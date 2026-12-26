@@ -106,6 +106,20 @@ class CliWorkflowTests(unittest.TestCase):
         self.assertIn("FAIL  Expenses in the period (row 4)", failed)
 
     # Verifies category add/delete, keyword rule and item sharing CLI changes flow into the generated report.
+    def test_budget_changes_are_versioned_and_a_dated_report_uses_them(self):
+        self.prepare()
+        self.load_statement()
+        added = self.run_bse("budget", "income", "add", "--description", "Salary", "--amount", "900")
+        self.assertIn("budget version: V", added)
+        self.run_bse("budget", "item", "change", "1", "--amount", "500")
+        listed = self.run_bse("budget", "version", "list")
+        version = listed.strip().splitlines()[-1].split()[0]
+        self.assertIn("500.00", self.run_bse("budget", "version", "show", version))
+        output = self.run_bse("report", "generate", "--template", self.manual, "--from", "2026-01-01",
+                              "--to", "2099-12-31")
+        path = next(x for x in output.splitlines() if x.startswith("report generated: ")).split(": ", 1)[1]
+        self.assertIn("Budget History", openpyxl.load_workbook(path).sheetnames)
+
     def test_category_rule_and_sharing_changes_reach_the_report(self):
         self.prepare()
         self.load_statement()

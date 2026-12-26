@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import __version__, logs
+from . import history
 from .backup import backup_database
 from .bank import resolve_bank, source_hash
 from .privacy.hasher import PiiHasher
@@ -281,7 +282,8 @@ def cmd_report_generate(args) -> int:
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
         target, results = create_verified_report(database, template, target, args.date_from, args.date_to,
-                                                 unmatched, args.plan, sources=_bank_names(settings))
+                                                 unmatched, args.plan, sources=_bank_names(settings),
+                                                 current_budget=getattr(args, "budget", "as-of") == "current")
         failures = [(name, detail) for name, passed, detail in results if passed is False]
         if failures:
             for name, detail in failures:
@@ -605,11 +607,43 @@ def _change_reason(args) -> str | None:
         return {cmd_db_migrate: "migrate", cmd_db_backfill_source: "backfill",
                 cmd_mapping: "mapping", cmd_exclude: "exclude"}[fn]
     for command, attribute in ((cmd_category, "category_action"), (cmd_rule, "rule_action"),
-                               (cmd_share, "share_action"), (cmd_budget, "budget_action")):
+                               (cmd_share, "share_action"), (cmd_budget, "budget_action"),
+                               (cmd_budget_version, "budget_action")):
         if fn is command:
             action = getattr(args, attribute)
-            return None if action == "list" else f"{attribute.split('_')[0]}-{action}"
+            return None if action in ("list", "show") else f"{attribute.split('_')[0]}-{action}"
     return None
+
+
+def _record_version(settings, reason: str) -> None:
+    """Keep the budget history up to date after a command that may have changed it."""
+    try:
+        repo = open_repository(settings.database)
+        try:
+            version_id = history.record(repo, reason)
+        finally:
+            repo.close()
+    except BseError:  # for example a database that is not migrated yet
+        print("warning: budget history was not updated; it will be at the next change or report")
+        return
+    if version_id:
+        print(f"budget version: {version_id}")
+
+
+def cmd_budget_version(args) -> int:
+    def work(repo):
+        if args.budget_action == "list":
+            for v in history.versions(repo):
+                start = "start" if v["effective_from"] == history.START else v["effective_from"]
+                print(f"{v['version_id']}  from {start}  {v['reason']}")
+        elif args.budget_action == "show":
+            for change in history.changes_of(repo, args.version_id):
+                name, before, after = history.describe(change)
+                print(f"{change['operation']:6} {name}: {before} -> {after}")
+        else:
+            history.set_effective(repo, args.version_id, args.date)
+            print("effective date changed")
+    return _with_repo(args, work)
 
 
 def cmd_db_backup(args) -> int:
@@ -672,6 +706,8 @@ def main(argv: list[str] | None = None) -> int:
     report_generate.add_argument("--from", dest="date_from", help="period start YYYY-MM-DD")
     report_generate.add_argument("--plan", help="budget plan (tab name); default is the first imported")
     report_generate.add_argument("--to", dest="date_to", help="period end YYYY-MM-DD")
+    report_generate.add_argument("--budget", choices=("as-of", "current"), default="as-of",
+                                 help="for a dated report: the budget version in effect then (default), or today's")
     report_generate.set_defaults(fn=cmd_report_generate)
 
     maps = sub.add_parser("mapping", help="maintain the vendor/category master table")
@@ -700,6 +736,17 @@ def main(argv: list[str] | None = None) -> int:
     budget_import.add_argument("file")
     budget_import.add_argument("--replace", action="store_true", help="discard category and item edits")
     budget_import.set_defaults(fn=cmd_budget, budget_action="import")
+
+    version = budget_common.add_parser("version", help="budget history").add_subparsers(
+        dest="budget_action", required=True)
+    version.add_parser("list").set_defaults(fn=cmd_budget_version)
+    shown = version.add_parser("show")
+    shown.add_argument("version_id")
+    shown.set_defaults(fn=cmd_budget_version)
+    effective = version.add_parser("effective", help="correct the date a version applies from")
+    effective.add_argument("version_id")
+    effective.add_argument("date", help="YYYY-MM-DD")
+    effective.set_defaults(fn=cmd_budget_version)
 
     for kind in ("item", "income"):
         kind_parser = budget_common.add_parser(kind)
@@ -751,7 +798,10 @@ def main(argv: list[str] | None = None) -> int:
             copy = backup_database(settings.database, reason)  # a failure here stops the command
             if copy:
                 print(f"database backup: {copy}")
-        return args.fn(args)
+        code = args.fn(args)
+        if settings and code == 0:
+            _record_version(settings, reason)
+        return code
     except BseError as exc:
         _report(exc)
         return exc.exit_code

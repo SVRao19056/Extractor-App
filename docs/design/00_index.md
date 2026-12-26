@@ -41,3 +41,5 @@ All diagrams are Mermaid text blocks so they can be diffed and read by agents. E
 - Examples use invented values.
 
 See also [Categorisation and budget design](categorisation_and_budget.md).
+
+See also [Budget versioning design](budget_versioning.md).

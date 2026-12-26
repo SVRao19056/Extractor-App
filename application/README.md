@@ -54,6 +54,11 @@ the SQLite database is copied to the `backups` folder beside it. If the copy fai
 the database (back up the current one first). Backups hold your financial data. Only the newest 10 are
 kept; change `backup_retain` under `[database]` in `application/settings/<environment>.toml` (1 to 1000).
 
+## Budget history
+Every budget change is versioned. A report with `--from`/`--to` uses the budget in effect then and adds a
+`Budget History` tab; `--budget current` uses today's. Commands: `bse budget version list`, `show <id>`,
+`effective <id> <date>`. Design: `docs/design/budget_versioning.md`.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

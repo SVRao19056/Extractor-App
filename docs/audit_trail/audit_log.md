@@ -190,6 +190,9 @@ No PII or raw statement values are recorded here.
 | 183 | 2026-12-26 | Claude | File created | Three record files, `scripts/release.py`, release guide and tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-060 |
 | 184 | 2026-12-26 | User | Prompt received | Add backup retention and after-pull-request backup, fix F-007, and remove personal traces from the current version. | P-061 |
 | 185 | 2026-12-26 | Claude | File changed | Backup retention, post-merge backup hook, redaction token fix, removal of two tracked local files and neutral test tab names. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-061 |
+| 186 | 2026-12-26 | User | Prompt received | Version the budget and report past periods with the budget active then; document the design. | P-062 |
+| 187 | 2026-12-26 | Claude | Decision | Store changed rows with their full new value per version, not before/after diffs or full copies. | P-062 |
+| 188 | 2026-12-26 | Claude | File changed | Migration 0013, `history.py`, as-of reports, version commands, design document. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-062 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
