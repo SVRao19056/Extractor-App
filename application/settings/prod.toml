@@ -4,6 +4,7 @@ schema_version = 1
 name = "prod"
 
 [database]
+backup_retain = 10   # newest database backups kept; older ones are deleted
 driver = "postgres"
 host = "db.prod.internal.example"   # placeholder
 port = 5432

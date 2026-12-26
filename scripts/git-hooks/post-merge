@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs after "git pull" brings merged changes in. Backs up the database when on main, before the new code is used.
+# Enable once per clone:  git config core.hooksPath scripts/git-hooks
+[ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || exit 0
+root=$(git rev-parse --show-toplevel)
+cd "$root" || exit 0
+for python in ../bse-venv/Scripts/python.exe ../bse-venv/bin/python .venv/Scripts/python.exe .venv/bin/python python3 python; do
+    if command -v "$python" >/dev/null 2>&1; then
+        "$python" scripts/bse_local.py db backup --label merge && exit 0
+        break
+    fi
+done
+echo "WARNING: the database was NOT backed up after this pull. Run: python scripts/bse_local.py db backup" >&2
+exit 0

@@ -23,8 +23,8 @@ report was recorded. Refs are prompt numbers (`docs/prompts`), flaw register IDs
 | FEAT-013 | 2026-12-25 | Integration tests and Selenium browser tests | User | Claude (Claude Sonnet 5.6) | Merged | P-049 |
 | FEAT-014 | 2026-12-25 | Report totals verified before success is reported | User | Claude (Claude Sonnet 5.6) | Merged | P-050, P-051 |
 | FEAT-015 | 2026-12-25 | Database backup before data or schema changes | User | Claude (Claude Sonnet 5.6) | Merged | P-056 |
-| FEAT-016 | 2026-12-25 | Keep a configurable number of database backups | User | Claude (Claude Sonnet 5.6) | Not merged | P-059 |
-| FEAT-017 | 2026-12-25 | Database backup after every merged pull request | User | Claude (Claude Sonnet 5.6) | Not merged | P-059 |
+| FEAT-016 | 2026-12-25 | Keep a configurable number of database backups | User | Claude (Claude Sonnet 5.6) | Merged | P-059 |
+| FEAT-017 | 2026-12-25 | Database backup after every merged pull request | User | Claude (Claude Sonnet 5.6) | Merged | P-059 |
 | FEAT-018 | 2026-12-26 | Release records, release labels and collated release report | User | Claude (Claude Sonnet 5.6) | Merged | P-060 |
 
 ## Proposed by agents

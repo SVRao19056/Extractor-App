@@ -54,7 +54,7 @@ class Base(unittest.TestCase):
         path = self.env.tmp / "template.xlsx"
         wb = openpyxl.Workbook()
         wb.active.title = "Rolling Income Expenditure"
-        wb.create_sheet("Montepio Nov 25 to Dec 6")
+        wb.create_sheet("Montepio statement")
         wb.save(path)
         return path
 

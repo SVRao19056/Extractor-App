@@ -188,6 +188,8 @@ No PII or raw statement values are recorded here.
 | 181 | 2026-12-25 | Gemini Helium (High) | Verification | Windows (`bse-venv`, Python 3.13.14): comment audit found zero missing comments; 216 unit tests passed (2 skips), `bse` statement coverage 99% (3,790 stmts, 38 missed, excl. `persistence/postgres.py`); `bse.identity` branch coverage gate 96% (28 tests OK); 8 integration tests passed (2 Selenium skips). Platform: Antigravity, Windows. Model: Gemini Helium (High) (unknown). | P-058 |
 | 182 | 2026-12-26 | User | Prompt received | Separate feature, enhancement and defect records by proposer and agent, collated into release reports; releases labelled environment-date-increment. | P-060 |
 | 183 | 2026-12-26 | Claude | File created | Three record files, `scripts/release.py`, release guide and tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-060 |
+| 184 | 2026-12-26 | User | Prompt received | Add backup retention and after-pull-request backup, fix F-007, and remove personal traces from the current version. | P-061 |
+| 185 | 2026-12-26 | Claude | File changed | Backup retention, post-merge backup hook, redaction token fix, removal of two tracked local files and neutral test tab names. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-061 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

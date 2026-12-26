@@ -10,6 +10,7 @@ from helpers import Env
 from bse import cli
 from bse.backup import backup_database
 from bse.errors import BseError
+from bse.settings import _validate
 
 
 class BackupTests(unittest.TestCase):
@@ -31,6 +32,30 @@ class BackupTests(unittest.TestCase):
             self.assertEqual([("before",)], con.execute("SELECT category FROM share_exclusion").fetchall())
         if os.name != "nt":
             self.assertEqual(0o600, copy.stat().st_mode & 0o777)
+
+    # Only the newest backups of this database are kept; other files in the folder are never touched.
+    def test_only_the_newest_backups_are_kept(self):
+        database = dict(self.database, backup_retain=3)
+        self.folder.mkdir(exist_ok=True)
+        unrelated = [self.folder / "notes.txt", self.folder / f"other-20200101-000000-000000-x{self.env.db.suffix}",
+                     self.folder / f"{self.env.db.stem}-my-own-copy{self.env.db.suffix}"]
+        for path in unrelated:
+            path.write_text("keep")
+        made = [backup_database(database, "n") for _ in range(5)]
+        self.assertEqual(made[-3:], sorted(self.folder.glob(f"{self.env.db.stem}-2*")))
+        self.assertTrue(all(path.exists() for path in unrelated))
+
+    # The default is ten, and values that are not a whole number from 1 to 1000 are rejected.
+    def test_default_is_ten_and_bad_values_are_rejected(self):
+        self.assertEqual(10, self.database["backup_retain"])
+        made = [backup_database(self.database, "n") for _ in range(11)]
+        self.assertFalse(made[0].exists())
+        self.assertEqual(10, len(list(self.folder.glob("*"))))
+        for bad in (0, "5", True):
+            config = {"environment": {"name": "dev"},
+                      "database": {"driver": "sqlite", "path": "x", "backup_retain": bad}}
+            with self.assertRaises(BseError):
+                _validate(config, "dev")
 
     # Verifies backup_database returns None when the configured SQLite file does not exist yet.
     def test_nothing_to_copy(self):

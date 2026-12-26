@@ -31,13 +31,17 @@ For every application change in this repository:
 - `bse` commands that change data do this themselves. Before anything else that can change it (direct SQL, a
   script, a restore), run `python scripts/bse_local.py db backup` first and stop if it fails.
 - Take the same care with any new command or migration: route it through `backup_database`.
-- Never delete backups or restore one without the user's approval.
+- The app keeps the newest `database.backup_retain` backups (per environment, default 10) and deletes older ones.
+  Otherwise never delete a backup, and never restore one, without the user's approval.
 
 ## Delivering changes
 
 - Never commit or push directly to `main`.
 - Put each change on its own branch from an up-to-date `main`, and merge it only through a pull request.
 - Say in the pull request if it includes a database migration.
+- After every merged pull request, pull `main` and make sure the database was backed up (`database backup:` line).
+  The `post-merge` hook does this; if it is not enabled or failed, run `python scripts/bse_local.py db backup`
+  before running the new code.
 
 ## Release records and releases
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ def backup_database(database: dict, reason: str) -> Path | None:
     """Write a checked copy to '<database folder>/backups'. Returns None when there is nothing to copy.
 
     Raises BseError if the copy cannot be made, so that the caller does not go on to change the data.
-    Backups are never deleted automatically.
+    Only the newest database["backup_retain"] backups of this database are kept (default 10).
     """
     if database.get("driver", "sqlite") != "sqlite":
         print("warning: automatic backup covers SQLite only; back up this database yourself")
@@ -38,4 +39,17 @@ def backup_database(database: dict, reason: str) -> Path | None:
     if not healthy:
         target.unlink(missing_ok=True)
         raise BseError("E-FILE-ACCESS", "database backup failed; nothing was changed")
+    _prune(folder, source, target, database.get("backup_retain", 10))
     return target
+
+
+def _prune(folder: Path, source: Path, newest: Path, retain: int) -> None:
+    """Delete this database's oldest backups. Only files named by backup_database are ever touched."""
+    ours = re.compile(rf"{re.escape(source.stem)}-\d{{8}}-\d{{6}}-\d{{6}}-[a-z0-9-]+{re.escape(source.suffix)}")
+    older = sorted((p for p in folder.iterdir() if p != newest and ours.fullmatch(p.name)),
+                   key=lambda p: p.name, reverse=True)  # names start with the timestamp
+    for path in older[retain - 1:]:
+        try:
+            path.unlink()
+        except OSError:  # the new backup is safe, so the change may go ahead
+            print(f"warning: could not delete old backup {path.name}")
