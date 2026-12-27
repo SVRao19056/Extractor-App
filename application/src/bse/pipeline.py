@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__, logs
-from .bank import resolve_bank, source_hash
+from .backup import backup_database
+from .bank import enrol, resolve_bank, source_hash, verify_account
 from .audit import AuditLogger, current_actor
 from .context import SourceContext
 from .errors import BseError
@@ -116,7 +117,7 @@ def _after_success(path: Path | None, settings: Settings, run_id: str) -> None:
 
 def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_run: bool = False,
                 defer_file_routing: bool = False, environ=None,
-                bank: str | None = None) -> RunResult:
+                bank: str | None = None, enrol_account: bool = False) -> RunResult:
     run_id = str(uuid.uuid4())
     warnings: Counter = Counter()
     for w in settings.warnings + ctx.warnings:
@@ -125,6 +126,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
     keys = load_keys(environ)                                  # E-KEY-* before anything is read
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
     source = source_hash(hasher, resolve_bank(settings.banks, bank))   # E-CFG-BANK before anything is read
+    dry_run = dry_run or enrol_account                         # registering an account loads nothing
     urules = user_rules(settings.user_rules_file)              # E-PII-* before anything is read
     rules = builtin_rules() + region_rules(ctx.region_pack.rules) + urules
     scanner = PiiScanner(rules, hasher, settings.pii["action"], settings.pii["seed_min_part_len"])
@@ -223,6 +225,10 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                 findings.append(res.findings)
             result.pii_findings = sum(len(f) for f in findings) + len(header_findings)
 
+            if not enrol_account:
+                verify_account(repo, source, account_hash, holder_hash, single_bank=len(settings.banks) == 1,
+                               required=settings.security["require_enrolled_account"])
+
             mode = settings.validation["reconcile"]
             if mode != "off":
                 bad = reconcile(table, ctx.profile.row_order)
@@ -238,19 +244,22 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             warnings = Counter({k: v for k, v in warnings.items() if v})
 
             if dry_run:
+                if enrol_account:  # only a statement that passed every check registers its account
+                    backup_database(settings.database, "enrol")
+                    enrol(repo, source, account_hash, holder_hash, utc_now())
                 finish("DRY_RUN", event="RUN_DRY")
                 return result
 
             def iso_date(value):
                 return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
-            repo.begin()
             existing = Counter(
                 (iso_date(movement), iso_date(value), description, amount)
                 for movement, value, description, amount, stored in repo.transaction_keys(
                     account_hash, period_from.isoformat(), period_to.isoformat(), ctx.currency.code)
                 if stored in (None, source)          # rows not yet backfilled match any bank
             )
+            overlapping = sum(existing.values())
             kept_txns, kept_findings = [], []
             for txn, finding in zip(txns, findings):
                 key = (txn["movement_date"], txn["value_date"], txn["description"], txn["amount_minor"])
@@ -263,8 +272,9 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                     kept_findings.append(finding)
             if result.duplicate_rows:
                 warnings["W-DUPLICATE-ROWS"] += result.duplicate_rows
+            if overlapping and not result.duplicate_rows and settings.security["require_enrolled_account"]:
+                raise BseError("E-BANK-HISTORY", "the file covers dates already loaded but contains none of them")
             if not kept_txns:
-                repo.rollback()
                 finish("DUPLICATE", event="RUN_DUPLICATE")
                 if not defer_file_routing:
                     _after_success(path, settings, run_id)
@@ -272,6 +282,8 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             txns, findings = kept_txns, kept_findings
 
             statement_id = str(uuid.uuid4())
+            backup_database(settings.database, "load")  # only now is data about to change
+            repo.begin()
             try:
                 repo.upsert_heading_map(ctx.profile.profile_id, ctx.profile.columns)
                 repo.insert_statement({

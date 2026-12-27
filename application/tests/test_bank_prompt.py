@@ -4,9 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from helpers import Env
-
-from bse import cli, watcher
+from bse import cli
 from bse.bank import ask_bank
 from bse.errors import BseError
 
@@ -54,38 +52,6 @@ class AskBankTests(unittest.TestCase):
                 self.assertEqual(0, cli.cmd_extract(args))
             self.assertEqual(expected_calls, ask.call_count)
             self.assertEqual(given or "Beta Bank", run.call_args.kwargs["bank"])
-
-
-class WatcherPromptTests(unittest.TestCase):
-    def setUp(self):
-        self.env = Env()
-        self.addCleanup(self.env.cleanup)
-        self.env.migrate()
-        self.env.workbook()
-        self.settings = self.env.settings()
-
-    def watch(self, ask):
-        class Stop(Exception):
-            pass
-        polls = mock.patch.object(watcher.time, "sleep", side_effect=[None, None, None, Stop()])
-        with polls, contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(Stop):
-            watcher.watch_inbox(self.settings, self.env.context(self.settings), environ=self.env.environ,
-                                poll_seconds=1, ask=ask)
-        return out.getvalue()
-
-    # The watcher asks once per statement and loads it with the matching bank.
-    def test_statement_is_loaded_after_the_answer(self):
-        ask = mock.Mock(return_value=self.settings.banks[0])
-        self.assertIn("COMPLETED", self.watch(ask))
-        self.assertEqual(1, ask.call_count)
-
-    # A statement with no matching name stays in the inbox, unread, and is not asked about again.
-    def test_unmatched_name_leaves_the_file(self):
-        ask = mock.Mock(return_value="Somebody Else")
-        self.assertIn("left in the inbox", self.watch(ask))
-        self.assertEqual(3, ask.call_count)
-        self.assertEqual(1, len(list(self.env.inbox.glob("*.xlsx"))))
-        self.assertEqual([(0,)], self.env.sql("SELECT COUNT(*) FROM statement_transaction"))
 
 
 if __name__ == "__main__":

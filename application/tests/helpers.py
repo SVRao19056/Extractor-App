@@ -96,6 +96,8 @@ archive = "{(self.tmp / 'processed').as_posix()}"
 errors = "{self.errors.as_posix()}"
 duplicate = "{(self.tmp / 'Duplicate File').as_posix()}"
 after_success = "keep"
+[security]
+require_enrolled_account = false
 [pii]
 allow_flag_only = true
 [logging]

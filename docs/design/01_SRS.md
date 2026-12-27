@@ -292,3 +292,6 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **BUD-R2** Changes to income, budget items, categories and sharing are kept as versions with timestamped identifiers.
 - **BUD-R3** A dated report uses the budget version in effect in each month of the range.
 - **REP-R7** Loading a statement prompts for the bank name, which must match a configured bank.
+- **SEC-B1** A statement is loaded only if its account is known for the bank it is filed under.
+- **SEC-B2** Each configured bank has its own inbox folder, whose name gives the bank.
+- **SEC-B3** The watcher processes a limited number of statements per hour.

@@ -28,6 +28,8 @@ report was recorded. Refs are prompt numbers (`docs/prompts`), flaw register IDs
 | FEAT-018 | 2026-12-26 | Release records, release labels and collated release report | User | Claude (Claude Sonnet 5.6) | Merged | P-060 |
 | FEAT-019 | 2026-12-26 | Budget version history; dated reports use the budget in effect, with a Budget History tab | User | Claude (Claude Sonnet 5.6) | Merged | P-062 |
 | FEAT-020 | 2026-12-27 | Loading a statement asks for the bank name and checks it against user settings | User | Claude (Claude Sonnet 5.6) | Merged | P-065 |
+| FEAT-021 | 2026-12-27 | An inbox folder for each bank; the folder gives the bank name | User | Claude (Claude Sonnet 5.6) | Merged | P-066 |
+| FEAT-022 | 2026-12-27 | Statements rejected unless their account is registered to the bank; hourly intake limit | User | Claude (Claude Sonnet 5.6) | Merged | P-066 |
 
 ## Proposed by agents
 

@@ -12,8 +12,8 @@ def locate(file_arg: str, inbox: Path) -> Path:
     """Path checks (LLD 4.2 step 1). A file that passes may be quarantined if later checks fail."""
     inbox_r = Path(inbox).expanduser().resolve()
     candidate = Path(file_arg).expanduser()
-    if not candidate.is_absolute() and candidate.parent == Path("."):
-        candidate = inbox_r / candidate.name          # bare names are looked up in the inbox only
+    if not candidate.is_absolute() and (candidate.parent == Path(".") or not candidate.exists()):
+        candidate = inbox_r / candidate               # names and '<bank folder>/name' are looked up in the inbox
     if candidate.is_symlink():
         raise BseError("E-FILE-PATH", "symbolic links are not accepted")
     try:

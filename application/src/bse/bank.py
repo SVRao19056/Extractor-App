@@ -42,6 +42,47 @@ def ask_bank(configured: tuple, filename: str, ask=input, attempts: int = 3) -> 
     raise BseError("E-CFG-BANK", "bank name does not match any configured bank")
 
 
+RESERVED_FOLDERS = ("unmatched items",)
+
+
+def folder_names(configured: tuple) -> tuple:
+    """Each bank's inbox folder is its configured name, which must therefore be a safe folder name."""
+    for name in configured:
+        if (name != name.strip(" .") or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name)
+                or name.casefold() in RESERVED_FOLDERS):
+            raise BseError("E-CFG-BANK", "a bank name cannot be used as a folder name")
+    return configured
+
+
+def verify_account(repo, source: str, account_hash: str, holder_hash: str, *, single_bank: bool,
+                   required: bool) -> None:
+    """Reject a statement whose account is not this bank's.
+
+    An account is known for a bank when it was registered, or statements for it are already loaded under
+    that bank. This proves which account a file names; it cannot prove that the bank produced the file.
+    """
+    ph = repo.ph
+    known = repo._execute(f"SELECT source,holder_hash FROM bank_account WHERE account_hash={ph}", (account_hash,))
+    known += repo._execute(
+        "SELECT DISTINCT t.source,s.holder_hash FROM statement s JOIN statement_transaction t "
+        f"ON t.statement_id=s.statement_id WHERE s.account_hash={ph}", (account_hash,))
+    # History loaded before sources were recorded belongs to the only bank there is.
+    holders = {holder for owner, holder in known if owner == source or (owner is None and single_bank)}
+    if holders:
+        if holder_hash not in holders:
+            raise BseError("E-BANK-MISMATCH", "the account holder differs from the one known for this account")
+        return
+    if known:
+        raise BseError("E-BANK-MISMATCH", "this account belongs to a different bank")
+    if required:
+        raise BseError("E-BANK-UNKNOWN", "account not registered for this bank: run 'bse bank enrol'")
+
+
+def enrol(repo, source: str, account_hash: str, holder_hash: str, when: str) -> None:
+    repo._execute(repo._ignore_insert("bank_account", ("source", "account_hash", "holder_hash", "enrolled_at")),
+                  (source, account_hash, holder_hash, when))
+
+
 def source_hash(hasher: PiiHasher, name: str) -> str:
     return hasher.hash_field(DOMAIN, name)
 
