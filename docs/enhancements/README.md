@@ -19,6 +19,7 @@ Improvements to existing features. New capabilities are in [features](../feature
 | ENH-007 | 2026-12-24 | Headings on every tab and report date range rules | User | Claude | Merged | Git 2a14038 |
 | ENH-008 | 2026-12-25 | Better unit and integration test coverage | User | Gemini Helium (High) | Merged | P-057 |
 | ENH-009 | 2026-12-25 | A comment on every test | User | Gemini Helium (High) | Merged | P-058 |
+| ENH-010 | 2026-12-27 | Written hashing security policy, enforcement test and pull request check | User | Claude (Claude Sonnet 5.6) | Merged | P-067 |
 
 ## Proposed by agents
 

@@ -56,6 +56,7 @@ When a change relates to audit-trail entries:
 Release records: [features](docs/features/README.md), [enhancements](docs/enhancements/README.md), [defects](docs/defects/README.md) and [releases](docs/releases/README.md).
 
 ## Security notes
+- Hashing and dependency rules: [docs/security_policy.md](docs/security_policy.md).
 - Secrets come only from environment variables; `.gitignore` excludes settings, word lists, keys and databases.
 - `user_settings.toml` and the PII word list must be owner-only (mode 600) and are never committed.
 - Review the register for open items before any release: PostgreSQL tests, dependency lock and scan, independent security review, privacy-law review.

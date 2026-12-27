@@ -189,3 +189,5 @@ Only Dev exists in this mock project; Testing, Staging and Production are **targ
 - [ ] Does any decision depend on the environment name instead of a setting?
 - [ ] Is every external interaction listed in section 2?
 - [ ] Do all ADR risks appear in `06_flaw_and_security_register.md`?
+
+Hashing algorithms, libraries, exceptions and their enforcement: [security policy](../security_policy.md).

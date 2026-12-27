@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import hmac
 import os
 import secrets
@@ -229,6 +228,10 @@ class IdentityService:
                 self.notifier.send(decrypt_text(user.email_encrypted, self.master_key),
                                    "Account locked; use registered MFA to unlock.")
 
+    def _code_hash(self, code: str) -> str:
+        """Keyed, so that a stored value cannot be reversed by trying every six-digit code."""
+        return keyed_hash("mfa-code\x1f" + code, self.lookup_key)
+
     def _issue_mfa_challenge(self, user: _User, method: str) -> str:
         if method == "totp":
             if not user.totp_encrypted:
@@ -236,7 +239,7 @@ class IdentityService:
             return "totp"
         code = f"{secrets.randbelow(1_000_000):06d}"
         challenge_id = secrets.token_urlsafe(24)
-        self.challenges[challenge_id] = _Challenge(hashlib.sha256(code.encode()).hexdigest(),
+        self.challenges[challenge_id] = _Challenge(self._code_hash(code),
                                                    self.now() + 300)
         destination = decrypt_text(user.email_encrypted if method == "email"
                                    else user.phone_encrypted, self.master_key)
@@ -256,7 +259,7 @@ class IdentityService:
             if challenge.expires_at < self.now():
                 del self.challenges[challenge_id]
                 continue
-            if hmac.compare_digest(challenge.code_hash, hashlib.sha256(code.encode()).hexdigest()):
+            if hmac.compare_digest(challenge.code_hash, self._code_hash(code)):
                 del self.challenges[challenge_id]
                 return True
         return False
