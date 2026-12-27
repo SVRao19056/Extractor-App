@@ -68,6 +68,9 @@ statement the watcher cannot match stays in the inbox until it changes or the wa
 Register each new account once with `bse bank enrol "<file>"`, then drop statements in `<inbox>/<bank name>/`.
 `bse bank list` and `bse bank remove <hash>` manage registrations. See `docs/design/statement_intake.md`.
 
+## Dependencies
+`python -m pip install --require-hashes -r application/requirements.lock` (from the repository root). Rules: `docs/security_policy.md`.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

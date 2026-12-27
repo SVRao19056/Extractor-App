@@ -92,3 +92,5 @@ attempt limits and account lockout policy.
 
 The catalog includes `E-UI-*`, `E-APP-*`, `E-MFA-*`, `E-GEO-*`, `E-DB-*`, and `E-AUDIT-*`
 codes. See `bse.identity.errors.ERROR_CATALOG` for the complete development reference.
+
+Sign-in codes are stored as keyed HMAC-SHA256 values. See the [security policy](security_policy.md).

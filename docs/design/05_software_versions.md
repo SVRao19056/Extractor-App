@@ -49,7 +49,7 @@ mmdc --version ; node --version
 | pip-audit | to be pinned | not installed | Known-vulnerability scan of the lock file (SEC-15) |
 | bandit | to be pinned | not installed | Static security checks on Python code |
 | ruff | to be pinned | not installed | Lint and formatting |
-| Hash-pinned lock tool (for example pip-tools or uv) | to be pinned | not installed | Produces `requirements.lock` with hashes (SEC-15). **Not yet generated** (RISK-20) |
+| Hash-pinned lock tool (for example pip-tools or uv) | to be pinned | not installed | Produces `requirements.lock` with hashes (SEC-15). `application/requirements.lock` generated with uv on 2026-12-27; vulnerability scan still not done |
 | CycloneDX or SPDX generator | to be pinned | not installed | Machine-readable bill of materials for each release |
 
 ## 5. Present in the sandbox but deliberately **not** used

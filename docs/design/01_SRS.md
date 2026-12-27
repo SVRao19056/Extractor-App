@@ -129,6 +129,8 @@ Priority uses MoSCoW (M must, S should, C could). Verification: T test, I inspec
 
 ### 3.4 Security requirements
 
+The hashing rules all code must follow are in the [security policy](../security_policy.md).
+
 | ID | Requirement | Pri | Ver |
 |----|-------------|-----|-----|
 | SEC-01 | PII hashing uses HMAC-SHA-256 with a secret key held outside code and database; domain-separated per field; the key id is stored with the hash. | M | T |

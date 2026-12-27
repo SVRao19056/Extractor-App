@@ -50,3 +50,8 @@ For every application change in this repository:
   never reuse an ID, and set `Status` to `Merged` for work the pull request delivers.
 - Release with `python scripts/release.py create <environment> --push`; labels are `<environment>-<YYYYMMDD>-<NN>`.
   Never release without the user's request, and never change or delete a release branch.
+
+## Security policy
+
+- Follow `docs/security_policy.md` for hashing and dependencies. Do not weaken `test_security_policy.py` or add an
+  exception without the user's approval.

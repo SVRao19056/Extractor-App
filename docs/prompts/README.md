@@ -72,3 +72,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-064 | 64_default_source.md | Default transaction source from user settings |
 | P-065 | 65_bank_prompt.md | Ask for the bank name when a statement is loaded |
 | P-066 | 66_bank_folders_and_checks.md | Bank folders, statement verification and intake limits |
+| P-067 | 67_hashing_security_policy.md | Hashing security policy, enforcement and dependency lock |

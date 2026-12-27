@@ -202,6 +202,9 @@ No PII or raw statement values are recorded here.
 | 195 | 2026-12-27 | User | Prompt received | A folder per bank instead of watcher prompts; reject wrong-bank and rogue statements; hashed identifier against abuse. | P-066 |
 | 196 | 2026-12-27 | Claude | Decision | Bind accounts to banks with keyed hashes and explicit registration; state that this does not authenticate a file. | P-066 |
 | 197 | 2026-12-27 | Claude | File changed | Bank folders, account verification, history overlap check, hourly limit, backup only on data change, migration 0014. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-066 |
+| 198 | 2026-12-27 | User | Prompt received | Verify the hashing policy, fix all findings, put the specification in the docs security policy, and fix the missing lock file. | P-067 |
+| 199 | 2026-12-27 | Claude | Verification | Hashing inventory: Argon2id, SHA-256 and HMAC-SHA256 in use; one unkeyed sign-in code hash; HMAC-SHA1 for TOTP. | P-067 |
+| 200 | 2026-12-27 | Claude | File changed | Keyed sign-in code hash, `docs/security_policy.md`, policy test, GitHub workflow, hashed `requirements.lock`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-067 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
