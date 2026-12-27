@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .bank import resolve_bank
+from .bank import folder_names, resolve_bank
 from .context import SourceContext
 from .backup import backup_database
 from .errors import BseError
@@ -80,17 +81,36 @@ def apply_corrections(settings: Settings, ctx: SourceContext, path: Path, proces
     return True
 
 
+def _recent_runs(settings: Settings, environ) -> int:
+    """Statements processed in the last hour, loaded or rejected."""
+    since = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    repo = open_repository(settings.database, environ)
+    try:
+        return repo._execute(f"SELECT COUNT(*) FROM extract_run WHERE started_at>={repo.ph}", (since,))[0][0]
+    finally:
+        repo.close()
+
+
 def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_seconds: int | None = None,
                 bank: str | None = None) -> None:
+    """Statements in '<inbox>/<bank name>/' belong to that bank. Files directly in the inbox use 'bank', or
+    the only configured one; with several banks they are left where they are."""
     poll = settings.watcher["poll_seconds"] if poll_seconds is None else poll_seconds
     if not isinstance(poll, int) or isinstance(poll, bool) or not 1 <= poll <= 3600:
         raise BseError("E-CFG-NOT-ALLOWED", "watcher poll interval must be from 1 to 3600 seconds")
-    resolve_bank(settings.banks, bank)  # stop at start-up, before any file is touched
+    banks = folder_names(settings.banks)
+    if not banks or bank is not None:
+        resolve_bank(banks, bank)  # stop at start-up, before any file is touched
+    default = bank if bank is not None else (banks[0] if len(banks) == 1 else None)
+    declined: dict[Path, tuple[int, int]] = {}  # left in place until changed or the watcher restarts
     inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
         corrections = inbox / UNMATCHED_FOLDER
         corrections.mkdir(mode=0o700, exist_ok=True)
+        folders = {inbox / name: name for name in banks}
+        for folder in folders:
+            folder.mkdir(mode=0o700, exist_ok=True)
     except OSError:
         raise BseError("E-FILE-ACCESS", "unable to prepare inbox") from None
     print(f"watcher started poll_seconds={poll} stable_scans=2")
@@ -99,7 +119,8 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     while True:
         present: set[Path] = set()
         try:
-            entries = tuple(inbox.iterdir()) + tuple(corrections.iterdir())
+            entries = [p for folder in (inbox, corrections, *folders) if not folder.is_symlink()
+                       for p in folder.iterdir()]
         except OSError:
             raise BseError("E-FILE-ACCESS", "unable to scan inbox") from None
 
@@ -113,6 +134,8 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 present.discard(path)
                 continue
             current = (stat.st_size, stat.st_mtime_ns)
+            if declined.get(path) == current:
+                continue
             previous = signatures.get(path)
             count = previous[2] + 1 if previous and previous[:2] == current else 1
             signatures[path] = (*current, count)
@@ -120,11 +143,20 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 continue
 
             signatures.pop(path, None)
-            backup_database(settings.database, "watch")  # stops the watcher if the copy fails
             if path.parent == corrections:
+                backup_database(settings.database, "watch")  # stops the watcher if the copy fails
                 apply_corrections(settings, ctx, path, processed, errors, environ=environ)
                 continue
-            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=bank)
+            chosen = folders.get(path.parent, default)
+            reason = "put the file in its bank's folder" if chosen is None else (
+                "hourly limit reached" if _recent_runs(settings, environ) >= settings.security[
+                    "max_statements_per_hour"] else None)
+            if reason:
+                print(f"status=WAITING file={path.name} detail={reason}")
+                if chosen is None:
+                    declined[path] = current
+                continue
+            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=chosen)
             print(result.summary())
             _route(path, result, processed, errors, duplicate)
 

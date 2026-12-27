@@ -37,7 +37,7 @@ class CliWorkflowTests(unittest.TestCase):
 
     def run_bse(self, *args, expect=0) -> str:
         done = subprocess.run([sys.executable, str(RUNNER), *map(str, args)], env=self.env,
-                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
         self.assertEqual(expect, done.returncode, f"{args}\n{done.stdout}\n{done.stderr}")
         return done.stdout + done.stderr
 
@@ -54,6 +54,11 @@ class CliWorkflowTests(unittest.TestCase):
         inbox = self.home / "bse" / "inbox"
         inbox.mkdir(parents=True, exist_ok=True)
         shutil.copy(fixture.inbox / "statement.xlsx", inbox / "statement.xlsx")
+        # A statement for an account nobody registered is rejected; registering it is a deliberate step.
+        shutil.copy(inbox / "statement.xlsx", inbox / "copy.xlsx")
+        self.assertIn("E-BANK-UNKNOWN", self.run_bse("extract", "copy.xlsx", expect=3))
+        self.run_bse("bank", "enrol", "statement.xlsx")
+        self.assertIn("registered", self.run_bse("bank", "list"))
         self.run_bse("extract", "statement.xlsx")
 
     def generate(self):
@@ -120,6 +125,18 @@ class CliWorkflowTests(unittest.TestCase):
         path = next(x for x in output.splitlines() if x.startswith("report generated: ")).split(": ", 1)[1]
         self.assertIn("Budget History", openpyxl.load_workbook(path).sheetnames)
 
+    # A statement filed in its bank's folder is loaded as that bank's, without a prompt or --bank.
+    def test_statement_in_a_bank_folder(self):
+        self.prepare()
+        fixture = Env()
+        self.addCleanup(fixture.cleanup)
+        fixture.workbook("statement.xlsx")
+        folder = self.home / "bse" / "inbox" / "My Bank"
+        folder.mkdir(parents=True)
+        shutil.copy(fixture.inbox / "statement.xlsx", folder / "statement.xlsx")
+        self.run_bse("bank", "enrol", "My Bank/statement.xlsx")
+        self.assertIn("status=COMPLETED", self.run_bse("extract", "My Bank/statement.xlsx"))
+
     def test_category_rule_and_sharing_changes_reach_the_report(self):
         self.prepare()
         self.load_statement()
@@ -147,6 +164,7 @@ class CliWorkflowTests(unittest.TestCase):
         inbox.mkdir(parents=True, exist_ok=True)
         shutil.copy(fixture.inbox / "statement.xlsx", inbox / "statement.xlsx")
 
+        self.run_bse("bank", "enrol", "statement.xlsx")
         self.assertIn("status=DRY_RUN", self.run_bse("extract", "statement.xlsx", "--dry-run"))
         self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
 
@@ -159,7 +177,7 @@ class CliWorkflowTests(unittest.TestCase):
         backup_path = Path(backup_out.split("database backup: ", 1)[1].strip())
         self.assertTrue(backup_path.is_file())
 
-        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "Montepio"))
+        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "My Bank"))
 
     # Verifies budget item/income CRUD, mapping exclude, category rename/move and sequential report placement CLI workflows.
     def test_budget_crud_exclude_category_tree_and_report_place(self):

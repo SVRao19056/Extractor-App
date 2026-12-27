@@ -14,4 +14,6 @@ action     = "redact"                          # "redact" or "flag" (flag only w
 rules_file = "~/.config/bse/pii_rules.user.toml"
 
 [banks]
-names = ["Montepio"]         # banks whose statements you upload; match with: bse extract <file> --bank <name>
+# Banks whose statements you upload. With one name it is the default source; with several, pass --bank <name>.
+# Put your real bank name only in your own user_settings.toml, which is not checked in.
+names = ["My Bank"]

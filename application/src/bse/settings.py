@@ -28,6 +28,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
     "logging": frozenset({"level"}),
     "limits": frozenset(LIMIT_KEYS),
     "validation": frozenset({"reconcile", "period"}),
+    "security": frozenset({"require_enrolled_account", "max_statements_per_hour"}),
     "hashing": frozenset({"token_hex_len"}),
 }
 # keys allowed in the user layer (SEC-10); limits may only be lowered
@@ -58,6 +59,7 @@ class Settings:
     user_settings_path: Path
     warnings: tuple = field(default_factory=tuple)
     banks: tuple = ()
+    security: dict = field(default_factory=lambda: {"require_enrolled_account": True, "max_statements_per_hour": 30})
 
     def public_dict(self) -> dict:
         """Effective non-secret settings (no keys, no passwords: those never enter settings)."""
@@ -151,6 +153,12 @@ def _validate(cfg: dict, env: str) -> None:
     retain = db.setdefault("backup_retain", 10)
     if not isinstance(retain, int) or isinstance(retain, bool) or not 1 <= retain <= 1000:
         raise bad("database.backup_retain must be an integer from 1 to 1000")
+    security = cfg.setdefault("security", {})
+    security.setdefault("require_enrolled_account", True)
+    limit = security.setdefault("max_statements_per_hour", 30)
+    if not isinstance(security["require_enrolled_account"], bool) or not isinstance(limit, int) \
+            or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise bad("security settings are invalid")
     files = cfg.get("files", {})
     for k in ("inbox", "quarantine", "after_success"):
         if not files.get(k):
@@ -242,7 +250,8 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
         env=env, database=cfg["database"], files=cfg["files"], reports=cfg["reports"], watcher=cfg["watcher"], logging=cfg["logging"],
         limits=cfg["limits"], validation=cfg["validation"], pii=cfg["pii"], hashing=cfg["hashing"],
         source=source, user_rules_file=Path(os.path.expanduser(rules)) if rules else None,
-        config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings), banks=tuple(banks),
+        config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings), banks=tuple(banks), security=dict(cfg.get("security") or {"require_enrolled_account": True,
+                                                              "max_statements_per_hour": 30}),
     )
 
 

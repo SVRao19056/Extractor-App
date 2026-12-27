@@ -34,3 +34,7 @@ poll_seconds = 5
 
 [database]
 backup_retain = 10   # newest database backups kept; older ones are deleted
+
+[security]
+require_enrolled_account = true   # reject statements for accounts not registered to the bank
+max_statements_per_hour = 30      # the watcher leaves further files in the inbox until the hour passes

@@ -195,6 +195,13 @@ No PII or raw statement values are recorded here.
 | 188 | 2026-12-26 | Claude | File changed | Migration 0013, `history.py`, as-of reports, version commands, design document. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-062 |
 | 189 | 2026-12-26 | User | Prompt received | Delete columns F, G and H from Conversion Ranges in the report. | P-063 |
 | 190 | 2026-12-26 | Claude | File changed | Report drops those columns; seeding a workbook without an Ignore List keeps the stored list. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-063 |
+| 191 | 2026-12-26 | User | Prompt received | Default transaction source from user settings, stored as a one-way hash; one configured bank is the default. | P-064 |
+| 192 | 2026-12-26 | Claude | File changed | Older unsourced transactions get the single configured bank; bank name removed from the settings example and report code. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-064 |
+| 193 | 2026-12-27 | User | Prompt received | Prompt for the bank name when a statement is uploaded; it must match the configured names. | P-065 |
+| 194 | 2026-12-27 | Claude | File changed | `extract` and `watch` prompt for the bank; test runners give no keyboard input. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-065 |
+| 195 | 2026-12-27 | User | Prompt received | A folder per bank instead of watcher prompts; reject wrong-bank and rogue statements; hashed identifier against abuse. | P-066 |
+| 196 | 2026-12-27 | Claude | Decision | Bind accounts to banks with keyed hashes and explicit registration; state that this does not authenticate a file. | P-066 |
+| 197 | 2026-12-27 | Claude | File changed | Bank folders, account verification, history overlap check, hourly limit, backup only on data change, migration 0014. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-066 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__, logs
 from . import history
 from .backup import backup_database
-from .bank import resolve_bank, source_hash
+from .bank import ask_bank, fill_source, resolve_bank, source_hash, unsourced
 from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
 from . import budget as budget_model, categories, mapping
@@ -68,6 +68,50 @@ def _load(args):
     return settings
 
 
+def _interactive() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def _folder_bank(settings, file_arg: str) -> str | None:
+    """The configured bank whose inbox folder holds the file, if any."""
+    parent = Path(file_arg).parent.name
+    return next((name for name in getattr(settings, "banks", ()) if name.casefold() == parent.casefold()), None)
+
+
+def cmd_bank(args) -> int:
+    try:
+        settings = _load(args)
+        keys = load_keys()
+        if args.bank_action == "enrol":
+            bank = args.bank or _folder_bank(settings, args.file)
+            if bank is None and _interactive():
+                bank = ask_bank(settings.banks, Path(args.file).name)
+            result = run_extract(settings, build_context(settings), args.file, bank=bank, enrol_account=True,
+                                 defer_file_routing=True)
+            if result.status != "DRY_RUN":
+                print(result.summary())
+                return result.exit_code
+            print("account registered for this bank; now load the statement with 'bse extract'")
+            return 0
+        hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id)
+        names = {source_hash(hasher, name): name for name in settings.banks}
+        repo = open_repository(settings.database)
+        try:
+            for source, account, when in repo._execute(
+                    "SELECT source,account_hash,enrolled_at FROM bank_account ORDER BY enrolled_at"):
+                if args.bank_action == "list":
+                    print(f"{names.get(source, 'unknown bank')}  account {account[:12]}  registered {when[:10]}")
+                elif account.startswith(args.account) and len(args.account) >= 8:
+                    repo._execute(f"DELETE FROM bank_account WHERE account_hash={repo.ph}", (account,))
+                    print("registration removed (accounts with loaded statements stay known)")
+        finally:
+            repo.close()
+        return 0
+    except BseError as exc:
+        _report(exc)
+        return exc.exit_code
+
+
 def cmd_extract(args) -> int:
     try:
         settings = _load(args)
@@ -81,7 +125,15 @@ def cmd_extract(args) -> int:
         _report(exc)
         return exc.exit_code
     try:
-        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run, bank=getattr(args, "bank", None))
+        bank = getattr(args, "bank", None)
+        folder = _folder_bank(settings, args.file)
+        if folder:
+            if bank is not None and resolve_bank(settings.banks, bank) != folder:
+                raise BseError("E-CFG-BANK", "--bank differs from the folder the file is in")
+            bank = folder
+        if bank is None and hasattr(args, "bank") and _interactive():
+            bank = ask_bank(settings.banks, Path(args.file).name)
+        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run, bank=bank)
     except BseError as exc:
         _report(exc)
         return exc.exit_code
@@ -100,7 +152,8 @@ def cmd_watch(args) -> int:
             repo.check_schema()
         finally:
             repo.close()
-        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds, bank=getattr(args, "bank", None))
+        bank = getattr(args, "bank", None)
+        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds, bank=bank)
     except KeyboardInterrupt:
         print("watcher stopped")
         return 0
@@ -217,6 +270,35 @@ def _bank_names(settings) -> dict:
     return {source_hash(hasher, name): name for name in settings.banks}
 
 
+def _apply_default_source(settings) -> None:
+    """With exactly one configured bank, it is the source of every transaction that has none."""
+    repo = open_repository(settings.database)
+    try:
+        try:
+            missing = unsourced(repo)
+        except BseError:  # not migrated yet: nothing to fill
+            return
+        if not missing:
+            return
+        if len(settings.banks) != 1:
+            print(f"warning: {missing} transactions have no source; set one name under [banks] in user settings, "
+                  "or run 'bse db backfill-source --bank <name>'")
+            return
+        try:
+            keys = load_keys()
+        except BseError:
+            print(f"warning: keys not loaded; {missing} transactions still have no source")
+            return
+        copy = backup_database(settings.database, "source")
+        if copy:
+            print(f"database backup: {copy}")
+        hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id)
+        fill_source(repo, source_hash(hasher, resolve_bank(settings.banks)))
+        print(f"default source set on {missing} transactions")
+    finally:
+        repo.close()
+
+
 def cmd_report_place(args) -> int:
     try:
         settings = _load(args)
@@ -281,6 +363,7 @@ def cmd_report_generate(args) -> int:
                   "with 'bse extract <file in inbox>'", file=sys.stderr)
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
+        _apply_default_source(settings)
         target, results = create_verified_report(database, template, target, args.date_from, args.date_to,
                                                  unmatched, args.plan, sources=_bank_names(settings),
                                                  current_budget=getattr(args, "budget", "as-of") == "current")
@@ -601,8 +684,6 @@ def cmd_keys_init(args) -> int:
 def _change_reason(args) -> str | None:
     """A label for the backup when the command can change data or schema, else None."""
     fn = args.fn
-    if fn is cmd_extract:
-        return None if args.dry_run else "extract"
     if fn in (cmd_db_migrate, cmd_db_backfill_source, cmd_mapping, cmd_exclude):
         return {cmd_db_migrate: "migrate", cmd_db_backfill_source: "backfill",
                 cmd_mapping: "mapping", cmd_exclude: "exclude"}[fn]
@@ -612,6 +693,8 @@ def _change_reason(args) -> str | None:
         if fn is command:
             action = getattr(args, attribute)
             return None if action in ("list", "show") else f"{attribute.split('_')[0]}-{action}"
+    if fn is cmd_bank and args.bank_action == "remove":
+        return "bank-remove"
     return None
 
 
@@ -663,12 +746,23 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("extract", parents=[common], help="extract one statement workbook from the inbox")
     e.add_argument("file")
     e.add_argument("--dry-run", action="store_true")
-    e.add_argument("--bank", help="bank the statement comes from, as named in user settings")
+    e.add_argument("--bank", help="bank the statement comes from, as named in user settings (otherwise you are asked)")
     e.set_defaults(fn=cmd_extract)
+
+    bank_parser = sub.add_parser("bank", help="register which accounts belong to which bank")
+    bank_actions = bank_parser.add_subparsers(dest="bank_action", required=True)
+    registering = bank_actions.add_parser("enrol", parents=[common], help="trust the account in a statement")
+    registering.add_argument("file")
+    registering.add_argument("--bank")
+    registering.set_defaults(fn=cmd_bank)
+    bank_actions.add_parser("list", parents=[common]).set_defaults(fn=cmd_bank)
+    removal = bank_actions.add_parser("remove", parents=[common])
+    removal.add_argument("account", help="at least 8 characters of the hash shown by 'bank list'")
+    removal.set_defaults(fn=cmd_bank)
 
     w = sub.add_parser("watch", parents=[common], help="watch the inbox and process stable workbooks")
     w.add_argument("--poll-seconds", type=int, help="override watcher.poll_seconds for this run")
-    w.add_argument("--bank", help="bank of the statements dropped in the inbox")
+    w.add_argument("--bank", help="bank of statements dropped directly in the inbox, outside the bank folders")
     w.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("settings", help="inspect settings")

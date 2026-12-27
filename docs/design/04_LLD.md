@@ -804,3 +804,5 @@ Migration `0012` adds the transaction source. Tests: `application/tests` (unit),
 not covered.
 
 `history` records budget versions and rebuilds past budgets (migration `0013`): see [budget_versioning.md](budget_versioning.md).
+
+Statement intake, account registration (migration `0014`): [statement_intake.md](statement_intake.md).

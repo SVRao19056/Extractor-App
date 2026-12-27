@@ -65,7 +65,8 @@ class BankSourceTests(unittest.TestCase):
         self.assertEqual(("2026-11-16", "2026-11-24"), _report_range(repo, None, None)[2:])
         self.assertEqual(("2026-11-01", "2026-11-30"), _report_range(repo, "2026-11-01", "2026-11-30")[2:])
         wb = openpyxl.Workbook()
-        wb.active.title = "Montepio statement"
+        wb.active.title = "Uploaded statement"
+        wb.active["A3"] = "DATA MOV."
         ws = _write_original(wb, repo, "2026-11-17", "2026-11-18", {})
         self.assertEqual(["Original Transactions"], wb.sheetnames)
         self.assertEqual(["2026-11-17", "2026-11-17", "2026-11-18"], [r[0] for r in
