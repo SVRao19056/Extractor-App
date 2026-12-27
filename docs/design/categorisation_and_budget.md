@@ -76,3 +76,6 @@ writers render their results. The period tab's layout totals are still computed 
 
 The report's `Conversion Ranges` tab has columns A to E only. Unmatched items go to the unmatched workbook, and the
 ignore list stays in the database.
+
+Source: with one name under `[banks]`, `extract` uses it and `report generate` fills it in on older transactions that
+have none (after a backup). Only the keyed hash is stored. The real name belongs only in the user's own settings file.

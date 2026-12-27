@@ -159,7 +159,7 @@ class CliWorkflowTests(unittest.TestCase):
         backup_path = Path(backup_out.split("database backup: ", 1)[1].strip())
         self.assertTrue(backup_path.is_file())
 
-        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "Montepio"))
+        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "My Bank"))
 
     # Verifies budget item/income CRUD, mapping exclude, category rename/move and sequential report placement CLI workflows.
     def test_budget_crud_exclude_category_tree_and_report_place(self):

@@ -300,8 +300,11 @@ def _report_range(repo, date_from, date_to) -> tuple[str, str, str, str]:
 
 def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
     """The transactions as stored, in place of the bank-named tab of the template."""
+    # A raw statement tab is recognised by its column heading, so no bank name is needed here.
+    period_ws = mapping.find_period_sheet(wb)
     old = [ws for ws in wb.worksheets
-           if ws.title == "Original Transactions" or ws.title.casefold().startswith("montepio")]
+           if ws.title == "Original Transactions" or (ws is not period_ws and any(
+               str(ws.cell(row, 1).value or "").strip().casefold() == "data mov." for row in range(1, 11)))]
     position = wb.index(old[0]) if old else len(wb.worksheets)
     for ws in old:
         wb.remove(ws)

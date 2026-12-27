@@ -23,3 +23,13 @@ def resolve_bank(configured: tuple, given: str | None = None) -> str:
 
 def source_hash(hasher: PiiHasher, name: str) -> str:
     return hasher.hash_field(DOMAIN, name)
+
+
+def unsourced(repo) -> int:
+    """Transactions with no source: loaded before the source was recorded."""
+    return repo._execute("SELECT COUNT(*) FROM statement_transaction WHERE source IS NULL")[0][0]
+
+
+def fill_source(repo, value: str) -> None:
+    """Set the source on rows that have none; a row that has one is never changed."""
+    repo._execute(f"UPDATE statement_transaction SET source={repo.ph} WHERE source IS NULL", (value,))

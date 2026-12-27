@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__, logs
 from . import history
 from .backup import backup_database
-from .bank import resolve_bank, source_hash
+from .bank import fill_source, resolve_bank, source_hash, unsourced
 from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
 from . import budget as budget_model, categories, mapping
@@ -217,6 +217,35 @@ def _bank_names(settings) -> dict:
     return {source_hash(hasher, name): name for name in settings.banks}
 
 
+def _apply_default_source(settings) -> None:
+    """With exactly one configured bank, it is the source of every transaction that has none."""
+    repo = open_repository(settings.database)
+    try:
+        try:
+            missing = unsourced(repo)
+        except BseError:  # not migrated yet: nothing to fill
+            return
+        if not missing:
+            return
+        if len(settings.banks) != 1:
+            print(f"warning: {missing} transactions have no source; set one name under [banks] in user settings, "
+                  "or run 'bse db backfill-source --bank <name>'")
+            return
+        try:
+            keys = load_keys()
+        except BseError:
+            print(f"warning: keys not loaded; {missing} transactions still have no source")
+            return
+        copy = backup_database(settings.database, "source")
+        if copy:
+            print(f"database backup: {copy}")
+        hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id)
+        fill_source(repo, source_hash(hasher, resolve_bank(settings.banks)))
+        print(f"default source set on {missing} transactions")
+    finally:
+        repo.close()
+
+
 def cmd_report_place(args) -> int:
     try:
         settings = _load(args)
@@ -281,6 +310,7 @@ def cmd_report_generate(args) -> int:
                   "with 'bse extract <file in inbox>'", file=sys.stderr)
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
+        _apply_default_source(settings)
         target, results = create_verified_report(database, template, target, args.date_from, args.date_to,
                                                  unmatched, args.plan, sources=_bank_names(settings),
                                                  current_budget=getattr(args, "budget", "as-of") == "current")

@@ -195,6 +195,8 @@ No PII or raw statement values are recorded here.
 | 188 | 2026-12-26 | Claude | File changed | Migration 0013, `history.py`, as-of reports, version commands, design document. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-062 |
 | 189 | 2026-12-26 | User | Prompt received | Delete columns F, G and H from Conversion Ranges in the report. | P-063 |
 | 190 | 2026-12-26 | Claude | File changed | Report drops those columns; seeding a workbook without an Ignore List keeps the stored list. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-063 |
+| 191 | 2026-12-26 | User | Prompt received | Default transaction source from user settings, stored as a one-way hash; one configured bank is the default. | P-064 |
+| 192 | 2026-12-26 | Claude | File changed | Older unsourced transactions get the single configured bank; bank name removed from the settings example and report code. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-064 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

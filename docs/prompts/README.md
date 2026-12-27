@@ -69,3 +69,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-061 | 61_backups_redaction_cleanup.md | Backup limit, post-merge backup, masking fix, cleanup |
 | P-062 | 62_budget_versioning.md | Budget version history and historical reports |
 | P-063 | 63_conversion_ranges_columns.md | Remove columns F to H from the report's Conversion Ranges |
+| P-064 | 64_default_source.md | Default transaction source from user settings |
