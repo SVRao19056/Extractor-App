@@ -197,6 +197,8 @@ No PII or raw statement values are recorded here.
 | 190 | 2026-12-26 | Claude | File changed | Report drops those columns; seeding a workbook without an Ignore List keeps the stored list. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-063 |
 | 191 | 2026-12-26 | User | Prompt received | Default transaction source from user settings, stored as a one-way hash; one configured bank is the default. | P-064 |
 | 192 | 2026-12-26 | Claude | File changed | Older unsourced transactions get the single configured bank; bank name removed from the settings example and report code. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-064 |
+| 193 | 2026-12-27 | User | Prompt received | Prompt for the bank name when a statement is uploaded; it must match the configured names. | P-065 |
+| 194 | 2026-12-27 | Claude | File changed | `extract` and `watch` prompt for the bank; test runners give no keyboard input. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-065 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

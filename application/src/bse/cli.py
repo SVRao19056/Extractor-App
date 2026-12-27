@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__, logs
 from . import history
 from .backup import backup_database
-from .bank import fill_source, resolve_bank, source_hash, unsourced
+from .bank import ask_bank, fill_source, resolve_bank, source_hash, unsourced
 from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
 from . import budget as budget_model, categories, mapping
@@ -68,6 +68,10 @@ def _load(args):
     return settings
 
 
+def _interactive() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 def cmd_extract(args) -> int:
     try:
         settings = _load(args)
@@ -81,7 +85,10 @@ def cmd_extract(args) -> int:
         _report(exc)
         return exc.exit_code
     try:
-        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run, bank=getattr(args, "bank", None))
+        bank = getattr(args, "bank", None)
+        if bank is None and hasattr(args, "bank") and _interactive():
+            bank = ask_bank(settings.banks, Path(args.file).name)
+        result = run_extract(settings, ctx, args.file, dry_run=args.dry_run, bank=bank)
     except BseError as exc:
         _report(exc)
         return exc.exit_code
@@ -100,7 +107,9 @@ def cmd_watch(args) -> int:
             repo.check_schema()
         finally:
             repo.close()
-        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds, bank=getattr(args, "bank", None))
+        bank = getattr(args, "bank", None)
+        watch_inbox(settings, ctx, poll_seconds=args.poll_seconds, bank=bank,
+                    ask=input if bank is None and _interactive() else None)
     except KeyboardInterrupt:
         print("watcher stopped")
         return 0
@@ -693,12 +702,12 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("extract", parents=[common], help="extract one statement workbook from the inbox")
     e.add_argument("file")
     e.add_argument("--dry-run", action="store_true")
-    e.add_argument("--bank", help="bank the statement comes from, as named in user settings")
+    e.add_argument("--bank", help="bank the statement comes from, as named in user settings (otherwise you are asked)")
     e.set_defaults(fn=cmd_extract)
 
     w = sub.add_parser("watch", parents=[common], help="watch the inbox and process stable workbooks")
     w.add_argument("--poll-seconds", type=int, help="override watcher.poll_seconds for this run")
-    w.add_argument("--bank", help="bank of the statements dropped in the inbox")
+    w.add_argument("--bank", help="bank of every statement dropped in the inbox (otherwise you are asked per file)")
     w.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("settings", help="inspect settings")

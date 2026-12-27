@@ -5,7 +5,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .bank import resolve_bank
+from .bank import ask_bank, resolve_bank
 from .context import SourceContext
 from .backup import backup_database
 from .errors import BseError
@@ -81,11 +81,14 @@ def apply_corrections(settings: Settings, ctx: SourceContext, path: Path, proces
 
 
 def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_seconds: int | None = None,
-                bank: str | None = None) -> None:
+                bank: str | None = None, ask=None) -> None:
+    """With 'ask', the user names the bank of each statement; otherwise 'bank' or the only configured one."""
     poll = settings.watcher["poll_seconds"] if poll_seconds is None else poll_seconds
     if not isinstance(poll, int) or isinstance(poll, bool) or not 1 <= poll <= 3600:
         raise BseError("E-CFG-NOT-ALLOWED", "watcher poll interval must be from 1 to 3600 seconds")
-    resolve_bank(settings.banks, bank)  # stop at start-up, before any file is touched
+    if ask is None or not settings.banks:
+        resolve_bank(settings.banks, bank)  # stop at start-up, before any file is touched
+    declined: dict[Path, tuple[int, int]] = {}  # left in the inbox until changed or the watcher restarts
     inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -113,6 +116,8 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 present.discard(path)
                 continue
             current = (stat.st_size, stat.st_mtime_ns)
+            if declined.get(path) == current:
+                continue
             previous = signatures.get(path)
             count = previous[2] + 1 if previous and previous[:2] == current else 1
             signatures[path] = (*current, count)
@@ -120,11 +125,19 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 continue
 
             signatures.pop(path, None)
+            chosen = bank
+            if ask is not None and path.parent != corrections:
+                try:
+                    chosen = ask_bank(settings.banks, path.name, ask)
+                except BseError as exc:
+                    print(f"status=REJECTED code={exc.code} detail={path.name} left in the inbox")
+                    declined[path] = current
+                    continue
             backup_database(settings.database, "watch")  # stops the watcher if the copy fails
             if path.parent == corrections:
                 apply_corrections(settings, ctx, path, processed, errors, environ=environ)
                 continue
-            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=bank)
+            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=chosen)
             print(result.summary())
             _route(path, result, processed, errors, duplicate)
 

@@ -59,6 +59,11 @@ Every budget change is versioned. A report with `--from`/`--to` uses the budget 
 `Budget History` tab; `--budget current` uses today's. Commands: `bse budget version list`, `show <id>`,
 `effective <id> <date>`. Design: `docs/design/budget_versioning.md`.
 
+## Naming the bank of a statement
+`extract` and `watch` ask for the bank of each statement; the answer must match a name under `[banks]` (three tries).
+With one name, Enter accepts it. `--bank` skips the question. Without a terminal, the only configured bank is used. A
+statement the watcher cannot match stays in the inbox until it changes or the watcher restarts.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

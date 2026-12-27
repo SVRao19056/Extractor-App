@@ -291,3 +291,4 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **DB-R3** The database is backed up after every merged pull request, when the merge reaches the local `main`.
 - **BUD-R2** Changes to income, budget items, categories and sharing are kept as versions with timestamped identifiers.
 - **BUD-R3** A dated report uses the budget version in effect in each month of the range.
+- **REP-R7** Loading a statement prompts for the bank name, which must match a configured bank.

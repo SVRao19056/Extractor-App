@@ -31,7 +31,7 @@ def main(argv: list[str]) -> int:
         env = {k: v for k, v in os.environ.items() if not k.startswith("BSE_")}
         env["PYTHONPATH"] = str(SRC)
         return subprocess.call([sys.executable, "-m", "unittest", "discover", "-v" if folder != "tests" else "-b", "-s", folder],
-                               cwd=ROOT / "application", env=env)
+                               cwd=ROOT / "application", env=env, stdin=subprocess.DEVNULL)
     key_file = Path(os.path.expanduser(os.environ.get("BSE_KEY_DIR", "~/.config/bse"))) / "dev.env"
     if key_file.is_file():
         for name, value in read_env_file(key_file).items():
