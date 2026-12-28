@@ -209,6 +209,7 @@ No PII or raw statement values are recorded here.
 | 202 | 2026-12-27 | Claude | File changed | Per-bank source settings, mixed-currency refusal, update folders, budget update spreadsheet, user manual and intake design. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-068 |
 | 203 | 2026-12-28 | User | Prompt received | Revise the user manual with clear step-by-step instructions. | P-069 |
 | 204 | 2026-12-28 | Claude | File changed | Rewrote `docs/README.md` as numbered steps with expected output and troubleshooting; steps walked through on a clean Linux setup. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-069 |
+| 205 | 2026-12-28 | User | File Changed | branch `chore/enforce-resource-lifecycle-and-test-gates` . Added AGENTS.md resource lifecycle policies and enforce ResourceWarning failures in devtool/test checks | Developer / AI Assistant |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
