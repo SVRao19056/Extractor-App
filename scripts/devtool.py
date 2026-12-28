@@ -7,6 +7,7 @@ Keys are never printed. The tool reads them from ~/.config/bse/dev.env (created 
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import os
 import shutil
 import sqlite3
@@ -58,7 +59,29 @@ def need(code: int, what: str) -> None:
 
 
 def cmd_test(a) -> int:
-    return run([sys.executable, "-m", "unittest", "discover", "-s", APP / "tests", *(["-v"] if a.verbose else [])])
+    cmd = [
+        sys.executable,
+        "-X", "tracemalloc",
+        "-m", "unittest", "discover", "-s", str(APP / "tests"),
+        *(["-v"] if a.verbose else []),
+    ]
+    print("+", " ".join(cmd), flush=True)
+    proc = subprocess.Popen(
+        cmd,
+        env=base_env(),
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    stderr_lines: list[str] = []
+    assert proc.stderr is not None
+    for line in proc.stderr:
+        sys.stderr.write(line)
+        stderr_lines.append(line)
+    code = proc.wait()
+    if any("ResourceWarning" in line for line in stderr_lines):
+        print("\nFAILED: ResourceWarning detected during test run.", file=sys.stderr)
+        return 1
+    return code
 
 
 def cmd_check(a) -> int:
@@ -149,11 +172,10 @@ def cmd_smoke(a) -> int:
         for args, want in steps:
             need(bse(args, env) - want, " ".join(args))
         db = home / ".local" / "share" / "bse" / "dev.sqlite3"
-        con = sqlite3.connect(db)
-        counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                  for t in ("statement", "statement_transaction", "pii_finding", "audit_event")}
-        statuses = [r[0] for r in con.execute("SELECT status FROM extract_run ORDER BY rowid")]
-        con.close()
+        with closing(sqlite3.connect(db)) as con:
+            counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                      for t in ("statement", "statement_transaction", "pii_finding", "audit_event")}
+            statuses = [r[0] for r in con.execute("SELECT status FROM extract_run ORDER BY rowid")]
         data = db.read_bytes()
         leaks = [n for n in (HOLDER, ACCOUNT, ACCOUNT.replace(" ", ""), "123456789", "joao.teste") if n.encode() in data]
         print("\n--- smoke result ---")
