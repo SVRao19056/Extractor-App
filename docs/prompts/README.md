@@ -74,3 +74,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-066 | 66_bank_folders_and_checks.md | Bank folders, statement verification and intake limits |
 | P-067 | 67_hashing_security_policy.md | Hashing security policy, enforcement and dependency lock |
 | P-068 | 68_per_bank_settings_and_manual.md | Per-bank settings, update folders and user manual |
+| P-069 | 69_step_by_step_manual.md | Step-by-step user manual |

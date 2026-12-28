@@ -20,6 +20,7 @@ Improvements to existing features. New capabilities are in [features](../feature
 | ENH-008 | 2026-12-25 | Better unit and integration test coverage | User | Gemini Helium (High) | Merged | P-057 |
 | ENH-009 | 2026-12-25 | A comment on every test | User | Gemini Helium (High) | Merged | P-058 |
 | ENH-010 | 2026-12-27 | Written hashing security policy, enforcement test and pull request check | User | Claude (Claude Sonnet 5.6) | Merged | P-067 |
+| ENH-011 | 2026-12-28 | Step-by-step user manual with first-time setup and troubleshooting | User | Claude (Claude Sonnet 5.6) | Merged | P-069 |
 
 ## Proposed by agents
 
