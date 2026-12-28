@@ -61,7 +61,7 @@ def need(code: int, what: str) -> None:
 def cmd_test(a) -> int:
     cmd = [
         sys.executable,
-        "-X", "tracemalloc",
+        "-X", "tracemalloc=10",
         "-m", "unittest", "discover", "-s", str(APP / "tests"),
         *(["-v"] if a.verbose else []),
     ]
