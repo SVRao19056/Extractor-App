@@ -71,6 +71,8 @@ Register each new account once with `bse bank enrol "<file>"`, then drop stateme
 ## Dependencies
 `python -m pip install --require-hashes -r application/requirements.lock` (from the repository root). Rules: `docs/security_policy.md`.
 
+User manual: [docs/README.md](../docs/README.md).
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .
@@ -161,6 +163,6 @@ python3 -m bse mapping seed "manual workbook.xlsx"      # once: Conversion Range
 python3 -m bse report generate --template "manual workbook.xlsx" --from 2026-11-24 --to 2026-12-06
 ```
 Descriptions missing a vendor or category are written to `<report>-unmatched.xlsx`. Fill it in and drop it into
-`<inbox>/Unmatched Items/` (with `bse watch` running), or run `bse mapping import <file>`; then generate again.
+`<inbox>/unmatched_items/` (with `bse watch` running), or run `bse mapping import <file>`; then generate again.
 Seeding again **replaces** the master, discarding corrections made since. Without `--from/--to` the period of the
 latest loaded statement is used.

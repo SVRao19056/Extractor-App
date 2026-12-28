@@ -8,6 +8,12 @@ The app is designed to reduce manual handling, keep customer and personal inform
 
 Current budgeting/reporting additions include persisted major/minor categories, editable budget items and income, monthly income/expenditure and rolling statement summaries, and Excel report placement with configurable report directories. Reports are named `MMM.xlsx`, `MMM-DD.xlsx`, or `MMM-DD_##.xlsx` so repeated runs do not overwrite earlier output.
 
+## Usage Instructions
+- [User manual](docs/README.md): loading statements and updating data
+  - [Unmatched items](docs/README.md#unmatched-items)
+  - [Budget updates](docs/README.md#budget-updates)
+  - [Tracking processed, errors and quarantine](docs/README.md#tracking-a-file)
+
 ## Leadership resources
 
 - [Presentation - Management overview](docs/presentation/Bank_Statement_Extract_Agent_Overview.pptx) - business overview, scope, benefits, security considerations and next steps.

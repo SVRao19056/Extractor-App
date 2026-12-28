@@ -6,6 +6,12 @@ region   = "PT"              # ISO 3166-1 alpha-2, must have a region pack in re
 currency = "EUR"             # ISO 4217, must be in reference/currencies.toml
 profile  = "pt_montepio_v1"  # layout profile; must list this region and currency
 
+# A bank that differs gets its own block (see docs/README.md), for example:
+# [banks.source."My Bank"]
+# region   = "PT"
+# currency = "EUR"
+# profile  = "pt_montepio_v1"
+
 # [source.overrides]         # only if the profile sets allow_locale_override = true
 # decimal_separator = ","
 

@@ -297,3 +297,6 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **SEC-B1** A statement is loaded only if its account is known for the bank it is filed under.
 - **SEC-B2** Each configured bank has its own inbox folder, whose name gives the bank.
 - **SEC-B3** The watcher processes a limited number of statements per hour.
+- **CFG-B1** Region, currency, layout profile and overrides can be set for each bank.
+- **ING-U1** Unmatched and budget update files are filed under processed, errors or quarantine, with a reason note.
+- **ING-U2** A budget update file applies completely or not at all.

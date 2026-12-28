@@ -9,7 +9,7 @@ from helpers import Env
 from bse import budget, mapping
 from bse.persistence import open_repository
 from bse.report_workbook import create_report
-from bse.watcher import apply_corrections
+from bse import intake
 
 
 def budget_workbook(path):
@@ -94,13 +94,13 @@ class MappingTests(unittest.TestCase):
         ws = wb.active
         for row, values in ((2, ("Shop", "Restaurant")), (3, ("Lucy Deposit", "Lucy Deposit"))):
             ws.cell(row, 2).value, ws.cell(row, 3).value = values
-        folder = self.env.inbox / mapping.UNMATCHED_FOLDER
+        folder = self.env.inbox / intake.UNMATCHED
         folder.mkdir()
         dropped = folder / "fixed.xlsx"
         wb.save(dropped)
         settings = self.env.settings()
-        self.assertTrue(apply_corrections(settings, self.env.context(settings), dropped,
-                                          self.env.tmp / "processed", self.env.errors, environ=self.env.environ))
+        self.assertEqual("processed", intake.handle(settings, dropped, intake.UNMATCHED, folder,
+                                                    environ=self.env.environ))
         self.assertFalse(dropped.exists())
         report, again = self.report("second")
         conversion = report["Conversion Ranges"]
