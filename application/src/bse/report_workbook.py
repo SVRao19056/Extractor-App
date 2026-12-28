@@ -383,6 +383,16 @@ def create_verified_report(database_path, template_path, output_path, date_from=
     return path, results
 
 
+def _require_one_currency(repo) -> None:
+    """Amounts are added up as they are, so a report cannot mix currencies."""
+    if not repo._execute("SELECT 1 FROM sqlite_master WHERE name='statement'"):
+        return
+    found = repo._execute("SELECT DISTINCT s.currency_code FROM statement s JOIN statement_transaction t "
+                          "ON t.statement_id=s.statement_id")
+    if len(found) > 1:
+        raise BseError("E-CURRENCY-MIXED", "statements in different currencies cannot be combined in one report")
+
+
 def create_report(database_path: str | Path, template_path: str | Path, output_path: str | Path,
                   date_from: str | None = None, date_to: str | None = None,
                   unmatched_path: str | Path | None = None, plan: str | None = None,
@@ -391,6 +401,7 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
+        _require_one_currency(repo)
         dated = bool(date_from or date_to) and not current_budget
         end = _report_range(repo, date_from, date_to)[3] if dated else None
     finally:

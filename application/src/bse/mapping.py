@@ -245,7 +245,7 @@ def write_unmatched(repo, descriptions: list[str], path: Path) -> Path:
         cell.font = Font(bold=True)
     for column, width in zip("ABC", (38, 28, 24)):
         ws.column_dimensions[column].width = width
-    ws["E1"] = "Fill in Vendor Name and Category, then drop this file into inbox/Unmatched Items."
+    ws["E1"] = "Fill in Vendor Name and Category, then drop this file into inbox/unmatched_items."
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)

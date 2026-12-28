@@ -137,6 +137,18 @@ class CliWorkflowTests(unittest.TestCase):
         self.run_bse("bank", "enrol", "My Bank/statement.xlsx")
         self.assertIn("status=COMPLETED", self.run_bse("extract", "My Bank/statement.xlsx"))
 
+    # The budget template can be written, filled in and applied, and the change is versioned.
+    def test_budget_update_spreadsheet(self):
+        self.prepare()
+        path = self.home / "changes.xlsx"
+        self.run_bse("budget", "template", path)
+        book = openpyxl.load_workbook(path)
+        sheet = book["Budget Updates"]
+        sheet["A2"], sheet["H2"] = "change", 321
+        book.save(path)
+        self.assertIn("change=1", self.run_bse("budget", "apply", path))
+        self.assertIn("budget-apply", self.run_bse("budget", "version", "list"))
+
     def test_category_rule_and_sharing_changes_reach_the_report(self):
         self.prepare()
         self.load_statement()

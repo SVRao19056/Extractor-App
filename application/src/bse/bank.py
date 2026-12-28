@@ -42,7 +42,7 @@ def ask_bank(configured: tuple, filename: str, ask=input, attempts: int = 3) -> 
     raise BseError("E-CFG-BANK", "bank name does not match any configured bank")
 
 
-RESERVED_FOLDERS = ("unmatched items",)
+RESERVED_FOLDERS = ("unmatched items", "unmatched_items", "budget_updates", "processed", "errors", "quarantine")
 
 
 def folder_names(configured: tuple) -> tuple:

@@ -45,3 +45,5 @@ See also [Categorisation and budget design](categorisation_and_budget.md).
 See also [Budget versioning design](budget_versioning.md).
 
 See also [Statement intake design](statement_intake.md).
+
+See also [File intake design](file_intake.md) and the [user manual](../README.md).

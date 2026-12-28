@@ -173,30 +173,27 @@ class WatcherTests(unittest.TestCase):
                 _route(path, RunResult("r", "COMPLETED"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
             self.assertEqual(raised.exception.code, "E-FILE-ROUTE")
 
-    # Verifies apply_corrections quarantines invalid workbooks and watch_inbox dispatches files in Unmatched Items.
-    def test_apply_corrections_rejects_bad_workbook_and_watcher_routes_corrections(self):
-        from bse.mapping import UNMATCHED_FOLDER
-        from bse.watcher import apply_corrections
+    # A wrong workbook in unmatched_items is filed under errors with a reason, both directly and by the watcher.
+    def test_bad_update_workbook_is_filed_under_errors(self):
+        from bse import intake
         import openpyxl
 
-        corrections = self.env.inbox / UNMATCHED_FOLDER
-        corrections.mkdir(parents=True, exist_ok=True)
-        bad = corrections / "bad.xlsx"
+        folder = self.env.inbox / intake.UNMATCHED
+        folder.mkdir(parents=True, exist_ok=True)
+        bad = folder / "bad.xlsx"
         openpyxl.Workbook().save(bad)
         settings = self.env.settings()
-        ok = apply_corrections(settings, self.env.context(settings), bad,
-                               self.env.tmp / "processed", self.env.errors, environ=self.env.environ)
-        self.assertFalse(ok)
+        self.assertEqual("errors", intake.handle(settings, bad, intake.UNMATCHED, folder, environ=self.env.environ))
         self.assertFalse(bad.exists())
-        self.assertEqual(len(list(self.env.errors.glob("bad_*.xlsx.error"))), 1)
+        self.assertEqual(1, len(list((folder / "errors").glob("bad__*.xlsx"))))
 
-        bad2 = corrections / "bad2.xlsx"
-        openpyxl.Workbook().save(bad2)
+        openpyxl.Workbook().save(folder / "bad2.xlsx")
         with patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
             with self.assertRaises(KeyboardInterrupt):
                 watch_inbox(settings, self.env.context(settings), environ=self.env.environ)
-        self.assertFalse(bad2.exists())
-        self.assertEqual(len(list(self.env.errors.glob("bad2_*.xlsx.error"))), 1)
+        note = next((folder / "errors").glob("bad2__*.txt")).read_text(encoding="utf-8")
+        self.assertIn("status=errors", note)
+
 
     # Verifies watch_inbox rejects invalid poll_seconds, handles mkdir/iterdir OSError and skips vanished files.
     def test_watch_inbox_validation_and_os_errors(self):

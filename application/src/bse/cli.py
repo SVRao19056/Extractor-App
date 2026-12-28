@@ -23,6 +23,7 @@ from .audit import AuditLogger, current_actor
 from . import budget as budget_model, categories, mapping
 from .persistence.sqlite import SqliteRepository
 from .budget import _add_masters, import_workbook
+from .budget_updates import apply_workbook, write_template
 from .context import build_context
 from .errors import BseError
 from .mapping import build_scanner, import_corrections, seed_from_workbook
@@ -564,6 +565,13 @@ def cmd_budget(args) -> int:
                 counts = import_workbook(repo, Path(args.file).expanduser(), ctx.currency.code, args.replace)
                 print(" ".join(f"{k}={v}" for k, v in counts.items()))
                 return 0
+            if kind == "template":
+                print(f"template written: {write_template(repo, Path(args.file).expanduser())}")
+                return 0
+            if kind == "apply":
+                counts = apply_workbook(repo, Path(args.file).expanduser(), ctx.currency.code)
+                print(" ".join(f"{k}={v}" for k, v in counts.items()))
+                return 0
             if kind == "categories" and action == "list":
                 rows = repo._execute(
                     "SELECT major_category, minor_category, parent_major_category, payment_frequency, "
@@ -692,7 +700,7 @@ def _change_reason(args) -> str | None:
                                (cmd_budget_version, "budget_action")):
         if fn is command:
             action = getattr(args, attribute)
-            return None if action in ("list", "show") else f"{attribute.split('_')[0]}-{action}"
+            return None if action in ("list", "show", "template") else f"{attribute.split('_')[0]}-{action}"
     if fn is cmd_bank and args.bank_action == "remove":
         return "bank-remove"
     return None
@@ -830,6 +838,12 @@ def main(argv: list[str] | None = None) -> int:
     budget_import.add_argument("file")
     budget_import.add_argument("--replace", action="store_true", help="discard category and item edits")
     budget_import.set_defaults(fn=cmd_budget, budget_action="import")
+
+    for name, text in (("template", "write a budget update spreadsheet to fill in"),
+                       ("apply", "apply a filled budget update spreadsheet")):
+        parser = budget_common.add_parser(name, help=text)
+        parser.add_argument("file")
+        parser.set_defaults(fn=cmd_budget, budget_action=name)
 
     version = budget_common.add_parser("version", help="budget history").add_subparsers(
         dest="budget_action", required=True)

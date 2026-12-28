@@ -8,9 +8,8 @@ from pathlib import Path
 
 from .bank import folder_names, resolve_bank
 from .context import SourceContext
-from .backup import backup_database
 from .errors import BseError
-from .mapping import UNMATCHED_FOLDER, build_scanner, import_corrections
+from .intake import KINDS, UNMATCHED, handle, prepare
 from .persistence import open_repository
 from .pipeline import RunResult, _move_private, _quarantine, run_extract
 from .settings import Settings
@@ -61,26 +60,6 @@ def _route(path: Path, result: RunResult, processed: Path, errors: Path, duplica
         raise BseError("E-FILE-ROUTE", "unable to route terminal input file") from None
 
 
-def apply_corrections(settings: Settings, ctx: SourceContext, path: Path, processed: Path, errors: Path,
-                      *, environ=None) -> bool:
-    """Apply one corrected unmatched-items workbook and file it away."""
-    repo = open_repository(settings.database, environ)
-    run_id = str(uuid.uuid4())
-    try:
-        repo.check_schema()
-        counts = import_corrections(repo, path, build_scanner(settings, ctx, environ))
-    except BseError as exc:
-        print(f"status=REJECTED code={exc.code}")
-        _quarantine(path, errors, run_id, exc.code)
-        return False
-    finally:
-        repo.close()
-    print(f"status=COMPLETED updated={counts['updated']} skipped={counts['skipped']}")
-    name = f"{path.name}.processed"
-    _move_private(path, processed, f"{name}.{run_id}" if (processed / name).exists() else name)
-    return True
-
-
 def _recent_runs(settings: Settings, environ) -> int:
     """Statements processed in the last hour, loaded or rejected."""
     since = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -106,8 +85,11 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     inbox, processed, errors, duplicate = _paths(settings)
     try:
         inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
-        corrections = inbox / UNMATCHED_FOLDER
-        corrections.mkdir(mode=0o700, exist_ok=True)
+        prepare(inbox)
+        # update folders, plus the folder name used before (read only if the user still has it)
+        updates = {inbox / kind: kind for kind in KINDS}
+        if (inbox / "Unmatched Items").is_dir():
+            updates[inbox / "Unmatched Items"] = UNMATCHED
         folders = {inbox / name: name for name in banks}
         for folder in folders:
             folder.mkdir(mode=0o700, exist_ok=True)
@@ -119,7 +101,7 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     while True:
         present: set[Path] = set()
         try:
-            entries = [p for folder in (inbox, corrections, *folders) if not folder.is_symlink()
+            entries = [p for folder in (inbox, *updates, *folders) if not folder.is_symlink()
                        for p in folder.iterdir()]
         except OSError:
             raise BseError("E-FILE-ACCESS", "unable to scan inbox") from None
@@ -143,9 +125,9 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 continue
 
             signatures.pop(path, None)
-            if path.parent == corrections:
-                backup_database(settings.database, "watch")  # stops the watcher if the copy fails
-                apply_corrections(settings, ctx, path, processed, errors, environ=environ)
+            if path.parent in updates:
+                kind = updates[path.parent]
+                handle(settings, path, kind, inbox / kind, environ=environ)
                 continue
             chosen = folders.get(path.parent, default)
             reason = "put the file in its bank's folder" if chosen is None else (

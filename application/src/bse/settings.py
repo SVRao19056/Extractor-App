@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ SECTION_KEYS: dict[str, frozenset[str]] = {
 USER_KEYS: dict[str, frozenset[str]] = {
     "source": frozenset({"region", "currency", "profile", "overrides"}),
     "pii": frozenset({"action", "rules_file"}),
-    "banks": frozenset({"names"}),
+    "banks": frozenset({"names", "source"}),
     "limits": frozenset(LIMIT_KEYS),
 }
 MAX_CONFIG_BYTES = 1_048_576
@@ -59,6 +60,7 @@ class Settings:
     user_settings_path: Path
     warnings: tuple = field(default_factory=tuple)
     banks: tuple = ()
+    bank_sources: dict = field(default_factory=dict)
     security: dict = field(default_factory=lambda: {"require_enrolled_account": True, "max_statements_per_hour": 30})
 
     def public_dict(self) -> dict:
@@ -235,24 +237,49 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
             cfg[section][k] = _expand(v)
     _validate(cfg, env)
 
-    source = dict(user.get("source", {}))
-    for k in ("region", "currency", "profile"):
-        if not source.get(k):
-            raise BseError("E-CFG-MISSING", f"source.{k} (set it in user settings)")
-    source.setdefault("overrides", {})
-    if cfg["pii"]["action"] == "flag":
-        warnings.append("W-PII-FLAG-ONLY")
-    rules = user.get("pii", {}).get("rules_file")
     banks = user.get("banks", {}).get("names", [])
     if not isinstance(banks, list) or any(not isinstance(b, str) or not b.strip() for b in banks):
         raise BseError("E-CFG-NOT-ALLOWED", "banks.names must be a list of names")
+    bank_sources = _bank_sources(user.get("banks", {}).get("source", {}), banks)
+    default = user.get("source")
+    if default is None and banks and all(name in bank_sources for name in banks):
+        default = bank_sources[banks[0]]                  # every bank has its own: no shared default needed
+    source = _source_block(default or {}, "source")
+    if cfg["pii"]["action"] == "flag":
+        warnings.append("W-PII-FLAG-ONLY")
+    rules = user.get("pii", {}).get("rules_file")
     return Settings(
         env=env, database=cfg["database"], files=cfg["files"], reports=cfg["reports"], watcher=cfg["watcher"], logging=cfg["logging"],
         limits=cfg["limits"], validation=cfg["validation"], pii=cfg["pii"], hashing=cfg["hashing"],
         source=source, user_rules_file=Path(os.path.expanduser(rules)) if rules else None,
-        config_dir=cdir, user_settings_path=upath, warnings=tuple(warnings), banks=tuple(banks), security=dict(cfg.get("security") or {"require_enrolled_account": True,
+        config_dir=cdir, user_settings_path=upath, bank_sources=bank_sources, warnings=tuple(warnings), banks=tuple(banks), security=dict(cfg.get("security") or {"require_enrolled_account": True,
                                                               "max_statements_per_hour": 30}),
     )
+
+
+def _source_block(value, where: str) -> dict:
+    """Region, currency, layout profile and locale overrides of statements."""
+    if not isinstance(value, dict) or set(value) - USER_KEYS["source"]:
+        raise BseError("E-CFG-NOT-ALLOWED", f"unknown key in [{where}]")
+    block = dict(value)
+    for key in ("region", "currency", "profile"):
+        if not block.get(key):
+            raise BseError("E-CFG-MISSING", f"{where}.{key} (set it in user settings)")
+    block.setdefault("overrides", {})
+    return block
+
+
+def _bank_sources(tables, banks: list) -> dict:
+    """[banks.source."<name>"] tables, one per bank that differs from [source]."""
+    if not isinstance(tables, dict) or set(tables) - set(banks):
+        raise BseError("E-CFG-NOT-ALLOWED", "[banks.source] may only name banks listed in banks.names")
+    return {name: _source_block(table, f'banks.source."{name}"') for name, table in tables.items()}
+
+
+def for_bank(settings: Settings, name: str) -> Settings:
+    """The settings as they apply to one bank's statements."""
+    source = settings.bank_sources.get(name)
+    return dataclasses.replace(settings, source=source) if source else settings
 
 
 _KEY_ID = re.compile(r"^[a-z0-9_-]{3,32}$")
