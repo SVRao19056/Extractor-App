@@ -8,6 +8,25 @@ For every application change in this repository:
 - Do not report success until the relevant tests and coverage command complete successfully.
 - Apply this policy to all applications in this repository, not only the application being edited.
 
+## Resource lifecycle and deterministic cleanup
+
+- **Zero-leak mandate:** Never rely on Python's garbage collector (`__del__`) to close database connections, file handles, sockets, or HTTP sessions.
+- **SQLite connections:** Never use `with sqlite3.connect(...) as conn:` alone, as it only manages transactions and leaves the connection open. Always wrap connections in `contextlib.closing()` or an explicit `try...finally: conn.close()` block.
+- **Explicit ownership:** Any class that opens or holds a stateful resource (such as a database connection, background thread, or temporary file) must implement context manager methods (`__enter__` / `__exit__`) or an explicit `.close()` method.
+
+## Test isolation and verification gates
+
+- **Deterministic teardown:** Every `setUp()` or `setUpClass()` that opens a database connection, allocates state, or creates temporary files must register cleanup via `self.addCleanup()` (or `addClassCleanup()`) so teardown runs deterministically even if setup fails midway.
+- **Warnings as errors:** Tests must never pass with runtime warnings. Run test suites with warnings treated as fatal errors (`-W error` or `warnings.simplefilter("error")`), specifically failing on `ResourceWarning` and `DeprecationWarning`.
+- **Integration boundary tests:** Unit tests with mocked I/O are not enough for persistence layers. Any change to database, filesystem, or network code must include an integration test that exercises the real resource lifecycle (`open -> read/write -> close`) against an ephemeral target (such as `:memory:` or a temporary directory).
+- **Mandatory pre-completion check:** Before reporting success, run the verification suite with resource tracing and strict warnings enabled:
+
+  ```bash
+  python3 -X tracemalloc -W error scripts/devtool.py check
+  ```
+
+  Do not report a task complete if any `ResourceWarning` or unclosed handle appears.
+
 ## Commit messages
 
 - Start the subject of every commit containing Claude's work with `Claude : ` (for example
@@ -16,7 +35,7 @@ For every application change in this repository:
 - Add the matching rows to `docs/audit_trail/audit_log.md` in the same commit.
 - When an agent commits autonomously, end the message with these trailer lines, after a blank line:
 
-  ```
+  ```text
   Platform: <tool or application the agent runs in>, <operating system>
   Model: <model name and version> (<model ID>)
   ```
@@ -55,3 +74,22 @@ For every application change in this repository:
 
 - Follow `docs/security_policy.md` for hashing and dependencies. Do not weaken `test_security_policy.py` or add an
   exception without the user's approval.
+## Additional checks added by author  to avoid poor code quality like memory leaks due to database connections not closed.
+
+## 1. Strict Resource Lifecycle & Deterministic Cleanup
+- **Zero-Leak Mandate:** Never rely on Python's garbage collector (`__del__`) to close file handles, sockets, HTTP sessions, or database connections.
+- **SQLite Connections:** Never use `with sqlite3.connect(...) as conn:` alone, as it only manages transactions and leaves the connection open. Always wrap connections in `contextlib.closing()` or an explicit `try...finally: conn.close()` block.
+- **Explicit Ownership:** Any class that instantiates a stateful resource (e.g., DB connection, background thread, temp file) MUST implement `__enter__`/`__exit__` or a deterministic `.close()` method.
+
+### 2. NUnit-Style Test Isolation & Lifecycle Enforcement
+Treat all test suites with NUnit-level lifecycle strictness:
+- **Deterministic TearDown (`[TearDown]` / `[OneTimeTearDown]`):** Every `setUp()` or `setUpClass()` that allocates state, temp directories, or connections MUST have a corresponding `tearDown()` or `tearDownClass()` registered via `self.addCleanup()` to guarantee execution even if setup fails midway.
+- **Warnings as Errors:** Tests must never pass with runtime warnings. All test runs must execute with warnings treated as fatal errors (`-W error` or `warnings.simplefilter("error")`), specifically failing builds on `ResourceWarning` and `DeprecationWarning`.
+- **Integration Boundary Verification:** Unit tests with mocked I/O are insufficient for persistence layers. Any change to database, filesystem, or network code MUST include an integration test that exercises the real resource lifecycle (open -> read/write -> close) against an ephemeral target (e.g., `:memory:` or `tmp_path`).
+
+### 3. Mandatory Pre-Commit Verification Gate
+Before concluding any task, you MUST run the full verification suite with resource tracing enabled:
+`python3 -X tracemalloc -W error scripts/devtool.py check`
+Do not report a task complete if any `ResourceWarning` or unclosed handle appears in stdout/stderr.
+
+
