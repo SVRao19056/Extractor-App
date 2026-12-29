@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__, logs
 from .backup import backup_database
+from .onboarding import effective_settings
 from .bank import enrol, resolve_bank, source_hash, verify_account
 from .audit import AuditLogger, current_actor
 from .context import SourceContext, build_context
@@ -23,7 +24,7 @@ from .privacy.hasher import PiiHasher
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .privacy.scanner import Finding, PiiScanner
 from .reader import check_file, locate, read_rows, sha256_file
-from .settings import Settings, load_keys, for_bank
+from .settings import Settings, load_keys
 from .validation import check_currency, outside_period, reconcile
 
 MONEY_FIELDS = ("overdraft_limit", "unavailable_balance", "reserved_balance", "authorised_balance",
@@ -117,7 +118,7 @@ def _after_success(path: Path | None, settings: Settings, run_id: str) -> None:
 
 def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_run: bool = False,
                 defer_file_routing: bool = False, environ=None,
-                bank: str | None = None, enrol_account: bool = False) -> RunResult:
+                bank: str | None = None, enrol_account: bool = False, onboarding: bool = False) -> RunResult:
     run_id = str(uuid.uuid4())
     warnings: Counter = Counter()
     for w in settings.warnings + ctx.warnings:
@@ -127,9 +128,10 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
     bank_name = resolve_bank(settings.banks, bank)             # E-CFG-BANK before anything is read
     source = source_hash(hasher, bank_name)
-    if bank_name in getattr(settings, "bank_sources", {}):     # this bank has its own region, currency and layout
-        settings = for_bank(settings, bank_name)
-        ctx = build_context(settings)
+    if not onboarding:                                         # this bank may have its own region and layout
+        own = effective_settings(settings, bank_name, source, environ)
+        if own.source != settings.source:
+            settings, ctx = own, build_context(own)
     dry_run = dry_run or enrol_account                         # registering an account loads nothing
     urules = user_rules(settings.user_rules_file)              # E-PII-* before anything is read
     rules = builtin_rules() + region_rules(ctx.region_pack.rules) + urules

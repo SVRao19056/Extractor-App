@@ -29,6 +29,7 @@ class LocaleRules:
     date_formats: tuple
     day_first: bool
     timezone: str
+    digit_grouping: str = "thousands"     # or "indian": 1,23,45,678
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,10 @@ def build_context(settings: Settings) -> SourceContext:
         raise BseError("E-CFG-LOCALE-AMBIGUOUS", "decimal separator clashes with a thousands separator")
     _date_formats_ok(loc["date_formats"], bool(loc["day_first"]))
     locale = LocaleRules(loc["language"], dec, seps, tuple(loc["negative_styles"]),
-                         tuple(loc["date_formats"]), bool(loc["day_first"]), loc["timezone"])
+                         tuple(loc["date_formats"]), bool(loc["day_first"]), loc["timezone"],
+                         loc.get("digit_grouping", "thousands"))
+    if locale.digit_grouping not in ("thousands", "indian"):
+        raise BseError("E-CFG-LOCALE-AMBIGUOUS", "digit_grouping must be 'thousands' or 'indian'")
 
     hb = pdata["header_block"]
     profile = SourceProfile(

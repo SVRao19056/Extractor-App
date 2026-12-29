@@ -162,15 +162,45 @@ def rules(repo) -> list[tuple]:
     return repo._execute("SELECT pattern,vendor_name,category FROM vendor_rule ORDER BY line_no")
 
 
-def resolver(repo):
-    """f(description) -> (vendor, category).
+def _has_bank_map(repo) -> bool:
+    try:
+        repo._execute("SELECT 1 FROM bank_vendor_map LIMIT 1")
+        return True
+    except Exception:  # noqa: BLE001 - a database that is not migrated yet
+        return False
 
-    The first keyword rule contained in the description wins over the master, which is the fallback.
+
+def set_bank_mapping(repo, source: str, description: str, vendor: str, category: str) -> None:
+    ph, key = repo.ph, match_key(description)
+    repo._execute(f"DELETE FROM bank_vendor_map WHERE source={ph} AND match_key={ph}", (source, key))
+    repo._execute("INSERT INTO bank_vendor_map (source,match_key,description,vendor_name,category) "
+                  f"VALUES ({ph},{ph},{ph},{ph},{ph})", (source, key, description, vendor, category))
+
+
+def _onboarded_sources(repo, key: str) -> list[str]:
+    """The banks a description's transactions belong to, only if every one of them is onboarded."""
+    if not _has_bank_map(repo):
+        return []
+    onboarded = {r[0] for r in repo._execute("SELECT source FROM bank_registry")}
+    found = {s for d, s in repo._execute("SELECT description,source FROM statement_transaction")
+             if match_key(d) == key}
+    return sorted(found) if found and found <= onboarded else []
+
+
+def resolver(repo):
+    """f(description, source=None) -> (vendor, category).
+
+    The transaction's bank mapping comes first, then the first keyword rule contained in the description, then
+    the shared master.
     """
+    by_bank = {(s, k): (v, c) for s, k, v, c in repo._execute(
+        "SELECT source,match_key,vendor_name,category FROM bank_vendor_map")} if _has_bank_map(repo) else {}
     master = lookup(repo)
     keyword_rules = [(match_key(p), v, c) for p, v, c in rules(repo)]
 
-    def resolve(description):
+    def resolve(description, source=None):
+        if (source, match_key(description)) in by_bank:
+            return by_bank[(source, match_key(description))]
         vendor, category = master.get(match_key(description), (None, None))
         text = match_key(description)
         for pattern, rule_vendor, rule_category in keyword_rules:
@@ -210,11 +240,11 @@ def unmatched(repo, date_from: str, date_to: str) -> tuple[list[str], list[str]]
     skip = [match_key(p) for p in ignore_patterns(repo)]
     resolve = resolver(repo)
     new, incomplete, seen = [], [], set()
-    for (description,) in repo._execute(
-            "SELECT description FROM statement_transaction "
+    for description, source in repo._execute(
+            "SELECT description,source FROM statement_transaction "
             f"WHERE movement_date BETWEEN {ph} AND {ph} ORDER BY movement_date,row_no", (date_from, date_to)):
         key = match_key(description)
-        vendor, category = resolve(description)
+        vendor, category = resolve(description, source)
         if key in seen or any(p in key for p in skip) or (vendor and category):
             continue
         seen.add(key)
@@ -271,6 +301,12 @@ def import_corrections(repo, path, scanner=None) -> dict:
                 continue
             stored = _stored(str(name), scanner)
             key = match_key(stored)
+            owners = _onboarded_sources(repo, key)
+            if owners:  # an onboarded bank keeps its own mapping
+                for owner in owners:
+                    set_bank_mapping(repo, owner, stored, str(vendor), str(category))
+                updated += 1
+                continue
             if repo._execute(f"SELECT 1 FROM vendor_master WHERE match_key={ph}", (key,)):
                 repo._execute(f"UPDATE vendor_master SET vendor_name={ph},category={ph} WHERE match_key={ph}",
                               (str(vendor), str(category), key))
@@ -281,4 +317,20 @@ def import_corrections(repo, path, scanner=None) -> dict:
                     f"VALUES ({ph},{ph},{ph},{ph},{ph})", (order, stored, key, str(vendor), str(category)))
             updated += 1
         return {"updated": updated, "skipped": skipped}
+    return _transaction(repo, work)
+
+
+def import_bank_mapping(repo, source: str, path, scanner=None) -> int:
+    """Load one bank's description mapping from a workbook with the unmatched-items headings."""
+    rows = list(_open(path).active.iter_rows(max_col=3, values_only=True))
+    if not rows or tuple(str(v or "").strip() for v in rows[0]) != UNMATCHED_HEADERS:
+        raise BseError("E-FILE-FORMAT", "expected the headings Transaction Name, Vendor Name, Category")
+
+    def work():
+        saved = 0
+        for name, vendor, category in rows[1:]:
+            if _clean(name) and _clean(vendor) and _clean(category):
+                set_bank_mapping(repo, source, _stored(str(name), scanner), str(vendor), str(category))
+                saved += 1
+        return saved
     return _transaction(repo, work)

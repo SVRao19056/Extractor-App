@@ -1,0 +1,41 @@
+# SAMPLE layout for trying the application. A real bank's export will differ: copy this file and match its
+# headings, labels and date format.
+schema_version = 1
+
+[profile]
+id = "us_generic_v1"
+version = "1.0.0"
+supported_regions    = ["US"]
+supported_currencies = ["USD"]
+header_row = 9
+row_order  = "asc"
+allow_locale_override = false
+
+[locale]
+language = "en-US"
+decimal_separator    = "."
+thousands_separators = [","]
+negative_styles      = ["leading_minus", "parentheses"]
+date_formats         = ["%Y-%m-%d", "%m/%d/%Y"]
+day_first            = false
+timezone             = "America/New_York"
+
+[columns]
+movement_date  = "Date"
+value_date     = "Value Date"
+description    = "Description"
+amount         = "Amount"
+ledger_balance = "Balance"
+
+[header_block]
+pairs    = [[1, 2], [3, 4], [5, 6], [7, 8]]
+required = ["currency_code", "account_number", "holder_name", "period_text", "ledger_balance"]
+period_regex = '(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})'
+
+[header_block.labels]
+"Branch"         = "branch_name"
+"Currency"       = "currency_code"
+"Account Number" = "account_number"
+"Account Holder" = "holder_name"
+"Period"         = "period_text"
+"Balance"        = "ledger_balance"

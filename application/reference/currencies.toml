@@ -19,3 +19,7 @@ exponent = 2
 [[currency]]
 code = "JPY"
 exponent = 0
+
+[[currency]]
+code = "INR"
+exponent = 2

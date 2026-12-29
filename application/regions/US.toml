@@ -1,0 +1,43 @@
+schema_version = 1
+
+[region]
+code = "US"
+version = "1.0.0"
+usual_currencies = ["USD"]
+
+[[rule]]
+id = "US-SSN-ITIN"
+type = "regex"
+pattern = '(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)'
+category = "TAX_ID"
+action = "redact"
+
+[[rule]]
+id = "US-ROUTING"
+type = "checksum"
+kind = "aba"                          # 9-digit routing number with its check digit
+category = "BANK_ACCOUNT"
+action = "redact"
+
+[[rule]]
+id = "US-PHONE"
+type = "regex"
+pattern = '(?<![\d-])(?:\+1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?![\d-])'
+category = "PHONE"
+action = "redact"
+
+[[rule]]
+id = "US-ZIP4"
+type = "regex"
+pattern = '(?<!\d)\d{5}-\d{4}(?!\d)'
+category = "ADDRESS_PART"
+action = "redact"
+
+[[rule]]
+id = "US-P2P-COUNTERPARTY"
+type = "regex"
+pattern = '^(?:ZELLE|VENMO)\s+(?:PAYMENT\s+)?(?:TO|FROM)\s+(?P<pii>.+)$'
+group = "pii"
+category = "PERSON_NAME"
+action = "redact"
+enabled = false                       # shipped disabled, as for other regions (decision D-03)

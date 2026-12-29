@@ -146,10 +146,11 @@ def _write_income(wb, repo, date_to: str) -> None:
     ws.append(["Date", "Description", "Category", "Amount (€)"])
     resolve = mapping.resolver(repo)
     rows = repo._execute(
-        f"SELECT movement_date,description,amount_minor FROM income_deposited "
-        f"WHERE movement_date<={repo.ph} ORDER BY movement_date,transaction_id", (date_to,))
-    for number, (day, description, amount) in enumerate(rows, start=2):
-        for column, value in enumerate((day, description, resolve(description)[1] or "-", amount / 100), start=1):
+        "SELECT i.movement_date,i.description,i.amount_minor,t.source FROM income_deposited i "
+        "JOIN statement_transaction t ON t.transaction_id=i.transaction_id "
+        f"WHERE i.movement_date<={repo.ph} ORDER BY i.movement_date,i.transaction_id", (date_to,))
+    for number, (day, description, amount, source) in enumerate(rows, start=2):
+        for column, value in enumerate((day, description, resolve(description, source)[1] or "-", amount / 100), start=1):
             mapping.set_text(ws.cell(number, column), value)
         ws.cell(number, 4).number_format = EURO
     total = len(rows) + 2
