@@ -66,18 +66,13 @@ def cmd_test(a) -> int:
         *(["-v"] if a.verbose else []),
     ]
     print("+", " ".join(cmd), flush=True)
-    proc = subprocess.Popen(
-        cmd,
-        env=base_env(),
-        stderr=subprocess.PIPE,
-        text=True,
-    )
     stderr_lines: list[str] = []
-    assert proc.stderr is not None
-    for line in proc.stderr:
-        sys.stderr.write(line)
-        stderr_lines.append(line)
-    code = proc.wait()
+    with subprocess.Popen(cmd, env=base_env(), stderr=subprocess.PIPE, text=True) as proc:  # closes the pipe
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            sys.stderr.write(line)
+            stderr_lines.append(line)
+    code = proc.returncode
     if any("ResourceWarning" in line for line in stderr_lines):
         print("\nFAILED: ResourceWarning detected during test run.", file=sys.stderr)
         return 1

@@ -73,6 +73,9 @@ Register each new account once with `bse bank enrol "<file>"`, then drop stateme
 
 User manual: [docs/README.md](../docs/README.md).
 
+## Bank onboarding
+`bse bank onboard <statement> --bank <name> --region XX --currency XXX --profile <id>`; see `docs/design/bank_onboarding.md`.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .

@@ -6,6 +6,7 @@ Follow the parts in order the first time. After that, use [Every time](#every-ti
 - [Part 2: Start the watcher](#part-2-start-the-watcher)
 - [Part 3: Load a bank statement](#part-3-load-a-bank-statement)
 - [Part 4: Make the report](#part-4-make-the-report)
+- [Add another bank](#add-another-bank)
 - [Unmatched items](#unmatched-items)
 - [Budget updates](#budget-updates)
 - [Tracking a file](#tracking-a-file)
@@ -150,6 +151,21 @@ explorer $HOME\bse\reports\bse
 ```
 For chosen dates, add them to the end of the command: `--from 2026-11-24 --to 2026-12-06`.
 If the report is named `...-FAILED.xlsx`, do not use it; keep the messages and ask for help.
+
+## Add another bank
+1. Open your settings (`notepad $HOME\.config\bse\user_settings.toml`), add the name to the list, for example
+   `names = ["My Bank", "Second Bank"]`, and save.
+2. Stop the watcher (**Ctrl+C**). Copy one statement from the new bank directly into `bse\inbox`.
+3. Onboard it, changing the file name, bank name and codes:
+   ```
+   ..\bse-venv\Scripts\python.exe scripts/bse_local.py bank onboard statement.xlsx --bank "Second Bank" --region US --currency USD --profile us_generic_v1
+   ```
+   **You should see** `bank onboarded:`.
+4. Move the statement into the folder `bse\inbox\Second Bank\` (create it if needed) and start the watcher.
+5. To report that bank on its own, add `--bank "Second Bank"` to the report command.
+
+Layout files are in `application\profiles`. `us_generic_v1` and `in_generic_v1` are samples: if your bank's columns or
+labels differ, onboarding is rejected and you need a layout made for that bank.
 
 ## Unmatched items
 When the report finds descriptions without a vendor or category, it also writes `<report name>-unmatched.xlsx`.

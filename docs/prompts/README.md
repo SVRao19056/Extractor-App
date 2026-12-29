@@ -75,3 +75,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-067 | 67_hashing_security_policy.md | Hashing security policy, enforcement and dependency lock |
 | P-068 | 68_per_bank_settings_and_manual.md | Per-bank settings, update folders and user manual |
 | P-069 | 69_step_by_step_manual.md | Step-by-step user manual |
+| P-070 | 70_bank_onboarding.md | Bank onboarding, per-bank mapping and other regions |
