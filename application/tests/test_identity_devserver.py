@@ -13,14 +13,11 @@ import bse.identity_devserver as devserver
 
 class IdentityDevelopmentServerTests(unittest.TestCase):
     def setUp(self):
-        devserver.CURRENT_USER = None
-        devserver.CURRENT_PROFILE = None
-        devserver.CURRENT_SESSION = None
         devserver.SERVICE.users.clear()
         devserver.SERVICE.sessions.clear()
         devserver.SERVICE.challenges.clear()
         devserver.SERVICE.proofs.clear()
-        self.server = devserver.ThreadingHTTPServer(("127.0.0.1", 0), devserver.Handler)
+        self.server = devserver.DevHTTPServer(("127.0.0.1", 0), devserver.Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.server.server_address[1]
@@ -33,7 +30,9 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
     def request(self, method, path, fields=None):
         body = urlencode(fields or {}).encode("utf-8")
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
-        headers = {"Content-Type": "application/x-www-form-urlencoded"} if fields is not None else {}
+        headers = (
+            {"Content-Type": "application/x-www-form-urlencoded"} if fields is not None else {}
+        )
         connection.request(method, path, body=body if fields is not None else None, headers=headers)
         response = connection.getresponse()
         content = response.read().decode("utf-8")
@@ -47,11 +46,15 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Register synthetic user", body)
 
-        status, body = self.request("POST", "/register", {
-            "email": "dev@example.com",
-            "phone": "+351000000000",
-            "password": "Password!123",
-        })
+        status, body = self.request(
+            "POST",
+            "/register",
+            {
+                "email": "dev@example.com",
+                "phone": "+351000000000",
+                "password": "Password!123",
+            },
+        )
         self.assertEqual(status, 200)
         self.assertIn("Read-only IP-derived profile", body)
         self.assertIn("Registration succeeded.", body)
@@ -64,21 +67,26 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Sign in", signin)
 
-        secret = devserver.SERVICE.users[devserver.CURRENT_USER].totp_encrypted
+        secret = devserver.SERVICE.users[self.server.current_user].totp_encrypted
         self.assertIsNotNone(secret)
         plaintext = devserver.SERVICE.master_key
         from bse.identity.crypto import decrypt_text
+
         totp_secret = decrypt_text(secret, plaintext)
         code = devserver.totp_code(totp_secret)
 
-        status, body = self.request("POST", "/signin", {
-            "email": "dev@example.com",
-            "password": "Password!123",
-            "code": code,
-        })
+        status, body = self.request(
+            "POST",
+            "/signin",
+            {
+                "email": "dev@example.com",
+                "password": "Password!123",
+                "code": code,
+            },
+        )
         self.assertEqual(status, 200)
         self.assertIn("Sign-in succeeded.", body)
-        self.assertIsNotNone(devserver.CURRENT_SESSION)
+        self.assertIsNotNone(self.server.current_session)
 
     # Verifies unknown GET/POST routes return 404/400 and duplicate registration returns HTTP 400.
     def test_unknown_routes_and_invalid_registration(self):
@@ -120,8 +128,10 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
             def server_close(self):
                 pass
 
-        with patch.object(devserver, "ThreadingHTTPServer", FakeServer), \
-             patch.dict(os.environ, {"BSE_IDENTITY_DEV_PORT": "0"}):
+        with (
+            patch.object(devserver, "DevHTTPServer", FakeServer),
+            patch.dict(os.environ, {"BSE_IDENTITY_DEV_PORT": "0"}),
+        ):
             self.assertEqual(devserver.main(), 0)
 
 

@@ -26,18 +26,18 @@ class DevelopmentGeoProvider:
             city = "Unknown (development)"
             region = "Unknown"
             country = "Unknown"
-        return ProfileInference(city, region, country, 1.0, "development-loopback", ip not in ("127.0.0.1", "::1"))
+        return ProfileInference(
+            city, region, country, 1.0, "development-loopback", ip not in ("127.0.0.1", "::1")
+        )
 
 
 SERVICE = IdentityService(
     IdentityPolicy(),
     DevelopmentGeoProvider(),
     master_key=os.environ.get("BSE_IDENTITY_DEV_KEY", "").encode("ascii").ljust(32, b"x")[:32]
-    if os.environ.get("BSE_IDENTITY_DEV_KEY") else os.urandom(32),
+    if os.environ.get("BSE_IDENTITY_DEV_KEY")
+    else os.urandom(32),
 )
-CURRENT_USER: str | None = None
-CURRENT_PROFILE: ProfileInference | None = None
-CURRENT_SESSION: str | None = None
 
 
 def page(body: str, status: str = "") -> bytes:
@@ -57,7 +57,8 @@ fieldset{{margin:1rem 0}}label{{display:block;margin:.5rem 0}}input{{width:24rem
 
 
 def registration_form(status: str = "") -> bytes:
-    return page("""
+    return page(
+        """
 <fieldset><legend>Register synthetic user</legend>
 <form method="post" action="/register">
 <label>Email <input name="email" type="email" required></label>
@@ -67,12 +68,26 @@ def registration_form(status: str = "") -> bytes:
 <button type="submit">Register with TOTP</button>
 </form></fieldset>
 <p>After registration, confirm the read-only IP-derived profile, then sign in.</p>
-""", status)
+""",
+        status,
+    )
 
 
 def base32_secret() -> str:
     alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
     return "".join(secrets.choice(alphabet) for _ in range(32))
+
+
+class DevHTTPServer(ThreadingHTTPServer):
+    """HTTP server holding ephemeral dev session state bound to the server lifecycle."""
+
+    def __init__(
+        self, server_address: tuple[str, int], handler_class: type[BaseHTTPRequestHandler]
+    ) -> None:
+        super().__init__(server_address, handler_class)
+        self.current_user: str | None = None
+        self.current_profile: ProfileInference | None = None
+        self.current_session: str | None = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -95,7 +110,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_html(page("<p>Not found.</p>", "404"), HTTPStatus.NOT_FOUND)
             return
         if self.path == "/signin":
-            self.send_html(page("""
+            self.send_html(
+                page("""
 <fieldset><legend>Sign in</legend>
 <form method="post" action="/signin">
 <label>Email <input name="email" type="email" required></label>
@@ -103,12 +119,12 @@ class Handler(BaseHTTPRequestHandler):
 <label>TOTP code <input name="code" inputmode="numeric" pattern="[0-9]{6}" required></label>
 <button type="submit">Sign in</button>
 </form></fieldset>
-"""))
+""")
+            )
             return
         self.send_html(registration_form())
 
     def do_POST(self) -> None:
-        global CURRENT_USER, CURRENT_PROFILE, CURRENT_SESSION
         length = int(self.headers.get("Content-Length", "0"))
         fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
         value = lambda name: fields.get(name, [""])[0]
@@ -116,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/register":
             try:
                 secret = base32_secret()
-                CURRENT_USER = SERVICE.register(
+                user = SERVICE.register(
                     value("email"),
                     value("phone"),
                     value("password"),
@@ -124,13 +140,15 @@ class Handler(BaseHTTPRequestHandler):
                     {"totp"},
                     secret,
                 )
-                CURRENT_PROFILE = SERVICE.infer_profile(CURRENT_USER, "127.0.0.1")
+                profile = SERVICE.infer_profile(user, "127.0.0.1")
+                self.server.current_user = user
+                self.server.current_profile = profile
                 body = f"""
 <fieldset><legend>Read-only IP-derived profile</legend>
-<dl><dt>City</dt><dd>{escape(CURRENT_PROFILE.city)}</dd>
-<dt>Region</dt><dd>{escape(CURRENT_PROFILE.region)}</dd>
-<dt>Country</dt><dd>{escape(CURRENT_PROFILE.country)}</dd>
-<dt>Provider/confidence</dt><dd>{escape(CURRENT_PROFILE.provider)} / {CURRENT_PROFILE.confidence:.2f}</dd></dl>
+<dl><dt>City</dt><dd>{escape(profile.city)}</dd>
+<dt>Region</dt><dd>{escape(profile.region)}</dd>
+<dt>Country</dt><dd>{escape(profile.country)}</dd>
+<dt>Provider/confidence</dt><dd>{escape(profile.provider)} / {profile.confidence:.2f}</dd></dl>
 <form method="post" action="/confirm-profile"><button type="submit">Confirm profile</button></form></fieldset>
 <fieldset><legend>Development TOTP secret</legend>
 <p>Development only; enter this in an authenticator app for testing.</p><pre>{escape(secret)}</pre>
@@ -138,18 +156,27 @@ class Handler(BaseHTTPRequestHandler):
 """
                 self.send_html(page(body, "Registration succeeded."))
             except Exception as exc:
-                self.send_html(registration_form(f"Registration failed: {escape(str(exc))}"),
-                               HTTPStatus.BAD_REQUEST)
+                self.send_html(
+                    registration_form(f"Registration failed: {escape(str(exc))}"),
+                    HTTPStatus.BAD_REQUEST,
+                )
             return
 
-        if self.path == "/confirm-profile" and CURRENT_USER:
-            SERVICE.confirm_profile(CURRENT_USER)
-            self.send_html(page("""
+        current_user = getattr(self.server, "current_user", None)
+
+        if self.path == "/confirm-profile" and current_user:
+            SERVICE.confirm_profile(current_user)
+            self.send_html(
+                page(
+                    """
 <p>Profile confirmed.</p><p><a href="/signin">Continue to sign in</a></p>
-""", "Profile confirmation succeeded."))
+""",
+                    "Profile confirmation succeeded.",
+                )
+            )
             return
 
-        if self.path == "/signin" and CURRENT_USER:
+        if self.path == "/signin" and current_user:
             try:
                 session = SERVICE.sign_in(
                     value("email"),
@@ -158,27 +185,37 @@ class Handler(BaseHTTPRequestHandler):
                     value("code"),
                     "totp",
                 )
-                CURRENT_SESSION = session
+                self.server.current_session = session
                 body = "<p>Authenticated.</p><p><a href='/'>Register another synthetic user</a></p>"
                 self.send_html(page(body, "Sign-in succeeded."))
             except ReauthenticationRequired as exc:
-                self.send_html(page('<p><a href="/signin">Try sign-in again</a></p>',
-                                    f"Additional verification required: {exc.description}"),
-                               HTTPStatus.UNAUTHORIZED)
+                self.send_html(
+                    page(
+                        '<p><a href="/signin">Try sign-in again</a></p>',
+                        f"Additional verification required: {exc.description}",
+                    ),
+                    HTTPStatus.UNAUTHORIZED,
+                )
             except Exception as exc:
-                self.send_html(page('<p><a href="/signin">Try sign-in again</a></p>',
-                                    f"Sign-in failed: {escape(str(exc))}"),
-                               HTTPStatus.UNAUTHORIZED)
+                self.send_html(
+                    page(
+                        '<p><a href="/signin">Try sign-in again</a></p>',
+                        f"Sign-in failed: {escape(str(exc))}",
+                    ),
+                    HTTPStatus.UNAUTHORIZED,
+                )
             return
 
-        self.send_html(page("<p>No registered development user or unknown action.</p>",
-                            "Bad request"), HTTPStatus.BAD_REQUEST)
+        self.send_html(
+            page("<p>No registered development user or unknown action.</p>", "Bad request"),
+            HTTPStatus.BAD_REQUEST,
+        )
 
 
 def main() -> int:
     host = "127.0.0.1"
     port = int(os.environ.get("BSE_IDENTITY_DEV_PORT", "8765"))
-    server = ThreadingHTTPServer((host, port), Handler)
+    server = DevHTTPServer((host, port), Handler)
     print(f"Identity development UI: http://{host}:{port}/", flush=True)
     try:
         server.serve_forever()
@@ -187,7 +224,3 @@ def main() -> int:
     finally:
         server.server_close()
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
