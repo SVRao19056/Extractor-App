@@ -25,3 +25,5 @@ bse_update/
 memory-diagnostics/
 *.memray
 memray-*.html
+
+.venv/

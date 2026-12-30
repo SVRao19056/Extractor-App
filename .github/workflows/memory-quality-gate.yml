@@ -29,7 +29,7 @@ jobs:
 
       - name: Install dependencies into virtual environment
         run: |
-          uv venv
+          uv venv --clear
           uv pip install -e "./application[dev]"
 
       # Blocking: Strictly catches memory-leak anti-patterns (unclosed files, mutable defaults, method lru_cache, global state, async leaks)
