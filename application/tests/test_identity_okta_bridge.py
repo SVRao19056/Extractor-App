@@ -317,5 +317,289 @@ class OktaBridgeTests(unittest.TestCase):
             self.assertEqual("E-APP-POLICY", disabled_complete_ctx.exception.code)
 
 
+
+    def test_invalid_and_expired_pqc_enrollment_otps_fail_closed(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"id": "00u_otp_expiry_user", "status": "ACTIVE"})
+
+        with IdentityService(
+            IdentityPolicy(),
+            _FakeGeo(),
+            notifier=self.notifier,
+            now=self.clock,
+            okta_config=self._config(),
+            okta_transport=httpx.MockTransport(handler),
+        ) as svc:
+            user_id = svc.register(
+                email="otp.edge@example.test",
+                phone="+351912345680",
+                password="Synthetic-Passw0rd!",
+                default_mfa="email",
+                methods={"email", "phone"},
+            )
+            session = svc.initiate_pqc_authenticator_enrollment(
+                user_id=user_id,
+                authenticator_type=AuthenticatorType.WEBAUTHN,
+                authenticator_label="Backup Key",
+            )
+
+            # Wrong OTP code maps to E-MFA-CODE
+            with self.assertRaises(CodedIdentityError) as wrong_ctx:
+                svc.verify_pqc_enrollment_channel(session, "email", "000000")
+            self.assertEqual("E-MFA-CODE", wrong_ctx.exception.code)
+
+            # Completing enrollment before both channels are verified maps to E-MFA-CODE
+            email_otp = self.notifier.latest_code_for("otp.edge@example.test")
+            partial = svc.verify_pqc_enrollment_channel(session, "email", email_otp)
+            with self.assertRaises(CodedIdentityError) as partial_ctx:
+                svc.complete_pqc_authenticator_enrollment(partial)
+            self.assertEqual("E-MFA-CODE", partial_ctx.exception.code)
+
+            # Advancing clock past 300s TTL expires remaining phone OTP challenge
+            self.clock.advance(301)
+            phone_otp = self.notifier.latest_code_for("+351912345680")
+            with self.assertRaises(CodedIdentityError) as exp_ctx:
+                svc.verify_pqc_enrollment_channel(partial, "phone", phone_otp)
+            self.assertEqual("E-MFA-CODE", exp_ctx.exception.code)
+
+    def test_totp_pqc_enrollment_and_direct_bridge_context_manager(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/v1/users":
+                return httpx.Response(200, json={"id": "00u_totp_user", "status": "ACTIVE"})
+            return httpx.Response(200, json={"id": "fct_totp_1", "status": "ACTIVE"})
+
+        audit = IdentityAuditLogger(b"\x02" * 32)
+        with AegisOktaBridge(
+            config=self._config(),
+            audit=audit,
+            notifier=self.notifier,
+            transport=httpx.MockTransport(handler),
+            clock=lambda: int(self.clock()),
+        ) as bridge:
+            user = bridge.provision_user(
+                email="totp.user@example.test",
+                phone="+351912345681",
+                first_name="Totp",
+                last_name="User",
+            )
+            session = bridge.initiate_dual_enrollment(
+                user=user,
+                authenticator_type=AuthenticatorType.TOTP,
+                authenticator_label="Authenticator App",
+            )
+            e_otp = self.notifier.latest_code_for("totp.user@example.test")
+            p_otp = self.notifier.latest_code_for("+351912345681")
+            session = bridge.verify_enrollment_channel(session=session, channel="email", otp_code=e_otp)
+            session = bridge.verify_enrollment_channel(session=session, channel="phone", otp_code=p_otp)
+            linked = bridge.complete_dual_enrollment(session=session)
+            self.assertEqual("fct_totp_1", linked.factor_id)
+            self.assertTrue(audit.verify())
+
+
+    def test_invalid_and_expired_pqc_enrollment_otps_fail_closed(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"id": "00u_otp_expiry_user", "status": "ACTIVE"})
+
+        with IdentityService(
+            IdentityPolicy(),
+            _FakeGeo(),
+            notifier=self.notifier,
+            now=self.clock,
+            okta_config=self._config(),
+            okta_transport=httpx.MockTransport(handler),
+        ) as svc:
+            user_id = svc.register(
+                email="otp.edge@example.test",
+                phone="+351912345680",
+                password="Synthetic-Passw0rd!",
+                default_mfa="email",
+                methods={"email", "phone"},
+            )
+            session = svc.initiate_pqc_authenticator_enrollment(
+                user_id=user_id,
+                authenticator_type=AuthenticatorType.WEBAUTHN,
+                authenticator_label="Backup Key",
+            )
+
+            with self.assertRaises(CodedIdentityError) as wrong_ctx:
+                svc.verify_pqc_enrollment_channel(session, "email", "000000")
+            self.assertEqual("E-MFA-CODE", wrong_ctx.exception.code)
+
+            email_otp = self.notifier.latest_code_for("otp.edge@example.test")
+            partial = svc.verify_pqc_enrollment_channel(session, "email", email_otp)
+
+            self.clock.advance(301)
+            phone_otp = self.notifier.latest_code_for("+351912345680")
+            with self.assertRaises(CodedIdentityError) as exp_ctx:
+                svc.verify_pqc_enrollment_channel(partial, "phone", phone_otp)
+            self.assertEqual("E-MFA-CODE", exp_ctx.exception.code)
+
+    def test_incomplete_dual_channel_enrollment_rejected(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"id": "00u_partial_user", "status": "ACTIVE"})
+
+        with IdentityService(
+            IdentityPolicy(),
+            _FakeGeo(),
+            notifier=self.notifier,
+            now=self.clock,
+            okta_config=self._config(),
+            okta_transport=httpx.MockTransport(handler),
+        ) as svc:
+            user_id = svc.register(
+                email="partial.user@example.test",
+                phone="+351912345682",
+                password="Synthetic-Passw0rd!",
+                default_mfa="email",
+                methods={"email", "phone"},
+            )
+            session = svc.initiate_pqc_authenticator_enrollment(
+                user_id=user_id,
+                authenticator_type=AuthenticatorType.WEBAUTHN,
+                authenticator_label="Single Channel Key",
+            )
+            email_otp = self.notifier.latest_code_for("partial.user@example.test")
+            partial = svc.verify_pqc_enrollment_channel(session, "email", email_otp)
+
+            with self.assertRaises(CodedIdentityError) as partial_ctx:
+                svc.complete_pqc_authenticator_enrollment(partial)
+            self.assertEqual("E-MFA-CODE", partial_ctx.exception.code)
+
+    def test_totp_pqc_enrollment_and_direct_bridge_context_manager(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/v1/users":
+                return httpx.Response(200, json={"id": "00u_totp_user", "status": "ACTIVE"})
+            return httpx.Response(200, json={"id": "fct_totp_1", "status": "ACTIVE"})
+
+        audit = IdentityAuditLogger(b"\x02" * 32)
+        with AegisOktaBridge(
+            config=self._config(),
+            audit=audit,
+            notifier=self.notifier,
+            transport=httpx.MockTransport(handler),
+            clock=lambda: int(self.clock()),
+        ) as bridge:
+            user = bridge.provision_user(
+                email="totp.user@example.test",
+                phone="+351912345681",
+                first_name="Totp",
+                last_name="User",
+            )
+            session = bridge.initiate_dual_enrollment(
+                user=user,
+                authenticator_type=AuthenticatorType.TOTP,
+                authenticator_label="Authenticator App",
+            )
+            e_otp = self.notifier.latest_code_for("totp.user@example.test")
+            p_otp = self.notifier.latest_code_for("+351912345681")
+            session = bridge.verify_enrollment_channel(session=session, channel="email", otp_code=e_otp)
+            session = bridge.verify_enrollment_channel(session=session, channel="phone", otp_code=p_otp)
+            linked = bridge.complete_dual_enrollment(session=session)
+            self.assertEqual("fct_totp_1", linked.factor_id)
+            self.assertTrue(audit.verify())
+
+
+    def test_invalid_and_expired_pqc_enrollment_otps_fail_closed(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"id": "00u_otp_expiry_user", "status": "ACTIVE"})
+
+        with IdentityService(
+            IdentityPolicy(),
+            _FakeGeo(),
+            notifier=self.notifier,
+            now=self.clock,
+            okta_config=self._config(),
+            okta_transport=httpx.MockTransport(handler),
+        ) as svc:
+            user_id = svc.register(
+                email="otp.edge@example.test",
+                phone="+351912345680",
+                password="Synthetic-Passw0rd!",
+                default_mfa="email",
+                methods={"email", "phone"},
+            )
+            session = svc.initiate_pqc_authenticator_enrollment(
+                user_id=user_id,
+                authenticator_type=AuthenticatorType.WEBAUTHN,
+                authenticator_label="Backup Key",
+            )
+
+            with self.assertRaises(CodedIdentityError) as wrong_ctx:
+                svc.verify_pqc_enrollment_channel(session, "email", "000000")
+            self.assertEqual("E-MFA-CODE", wrong_ctx.exception.code)
+
+            email_otp = self.notifier.latest_code_for("otp.edge@example.test")
+            partial = svc.verify_pqc_enrollment_channel(session, "email", email_otp)
+
+            self.clock.advance(301)
+            phone_otp = self.notifier.latest_code_for("+351912345680")
+            with self.assertRaises(CodedIdentityError) as exp_ctx:
+                svc.verify_pqc_enrollment_channel(partial, "phone", phone_otp)
+            self.assertEqual("E-MFA-CODE", exp_ctx.exception.code)
+
+    def test_incomplete_dual_channel_enrollment_rejected(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json={"id": "00u_partial_user", "status": "ACTIVE"})
+
+        with IdentityService(
+            IdentityPolicy(),
+            _FakeGeo(),
+            notifier=self.notifier,
+            now=self.clock,
+            okta_config=self._config(),
+            okta_transport=httpx.MockTransport(handler),
+        ) as svc:
+            user_id = svc.register(
+                email="partial.user@example.test",
+                phone="+351912345682",
+                password="Synthetic-Passw0rd!",
+                default_mfa="email",
+                methods={"email", "phone"},
+            )
+            session = svc.initiate_pqc_authenticator_enrollment(
+                user_id=user_id,
+                authenticator_type=AuthenticatorType.WEBAUTHN,
+                authenticator_label="Single Channel Key",
+            )
+            email_otp = self.notifier.latest_code_for("partial.user@example.test")
+            partial = svc.verify_pqc_enrollment_channel(session, "email", email_otp)
+
+            with self.assertRaises(CodedIdentityError) as partial_ctx:
+                svc.complete_pqc_authenticator_enrollment(partial)
+            self.assertEqual("E-MFA-CODE", partial_ctx.exception.code)
+
+    def test_totp_pqc_enrollment_and_direct_bridge_context_manager(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/v1/users":
+                return httpx.Response(200, json={"id": "00u_totp_user", "status": "ACTIVE"})
+            return httpx.Response(200, json={"id": "fct_totp_1", "status": "ACTIVE"})
+
+        audit = IdentityAuditLogger(b"\x02" * 32)
+        with AegisOktaBridge(
+            config=self._config(),
+            audit=audit,
+            notifier=self.notifier,
+            transport=httpx.MockTransport(handler),
+            clock=lambda: int(self.clock()),
+        ) as bridge:
+            user = bridge.provision_user(
+                email="totp.user@example.test",
+                phone="+351912345681",
+                first_name="Totp",
+                last_name="User",
+            )
+            session = bridge.initiate_dual_enrollment(
+                user=user,
+                authenticator_type=AuthenticatorType.TOTP,
+                authenticator_label="Authenticator App",
+            )
+            e_otp = self.notifier.latest_code_for("totp.user@example.test")
+            p_otp = self.notifier.latest_code_for("+351912345681")
+            session = bridge.verify_enrollment_channel(session=session, channel="email", otp_code=e_otp)
+            session = bridge.verify_enrollment_channel(session=session, channel="phone", otp_code=p_otp)
+            linked = bridge.complete_dual_enrollment(session=session)
+            self.assertEqual("fct_totp_1", linked.factor_id)
+            self.assertTrue(audit.verify())
+
 if __name__ == "__main__":
     unittest.main()
