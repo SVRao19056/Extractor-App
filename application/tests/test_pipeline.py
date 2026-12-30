@@ -8,12 +8,23 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+from helpers import (
+    ACCOUNT,
+    HEADINGS,
+    HOLDER,
+    PROJECT,
+    TXNS,
+    Env,
+    key,
+    make_workbook,
+    zip_with_extra,
+)
+
 from bse.audit import AuditLogger
 from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.persistence.sqlite import SqliteRepository
 from bse.settings import load_keys
-from helpers import ACCOUNT, HOLDER, HEADINGS, PROJECT, TXNS, Env, key, make_workbook, zip_with_extra
 
 
 class Base(unittest.TestCase):
@@ -451,7 +462,6 @@ class RejectionTests(Base):
 class ConfigTests(Base):
     # Verifies invalid/unsupported regions, currencies, profiles and path-like IDs fail build_context with typed codes.
     def test_unsupported_region_currency_profile(self):  # AC-05, FR-02
-        from bse.settings import load_settings
         from bse.context import build_context
         for kwargs, code in [({"region": "ZZ"}, "E-CFG-REGION-UNSUPPORTED"),
                              ({"region": "pt"}, "E-CFG-REGION-UNSUPPORTED"),
@@ -504,7 +514,6 @@ class ConfigTests(Base):
 
     # Verifies user_settings.toml cannot override disallowed sections or forbidden locale overrides.
     def test_user_layer_allow_list(self):  # T-10, SEC-10
-        from bse.settings import load_settings
         for extra, code in [('[database]\npath = "/tmp/x"', "E-CFG-NOT-ALLOWED"),
                             ('[hashing]\ntoken_hex_len = 8', "E-CFG-NOT-ALLOWED"),
                             ('[logging]\nlevel = "DEBUG"', "E-CFG-NOT-ALLOWED"),
@@ -570,7 +579,6 @@ class ConfigTests(Base):
 
     # Verifies PostgreSQL requires sslmode='verify-full' off localhost while permitting disable on localhost.
     def test_postgres_requires_verified_tls_except_localhost(self):
-        from bse.settings import load_settings
         e = Env()
         self.addCleanup(e.cleanup)
         dev = e.cfg / "settings" / "dev.toml"
@@ -758,7 +766,6 @@ class StaticChecks(unittest.TestCase):
 
     # Verifies source modules do not call traceback.print, logging.exception or print key variables.
     def test_no_secret_or_value_printing(self):
-        import re
         for f in (PROJECT / "src" / "bse").rglob("*.py"):
             text = f.read_text()
             self.assertNotRegex(text, r"traceback\.print|logging\.exception|print\(.*(_key\b|KEY)", f.name)
@@ -767,7 +774,14 @@ class StaticChecks(unittest.TestCase):
 class RemainingCoverageTests(Base):
     # Verifies pipeline helper utilities, empty holder rejection, header PII findings, period rejection and error fallbacks.
     def test_pipeline_helpers_and_error_branches(self):
-        from bse.pipeline import _after_success, _find_period, _ident, _move_private, _quarantine, _unique_terminal_name
+        from bse.pipeline import (
+            _after_success,
+            _find_period,
+            _ident,
+            _move_private,
+            _quarantine,
+            _unique_terminal_name,
+        )
         self.assertEqual(_ident(12345.0), "12345")
         e = self.make_env()
         ctx = e.context()
@@ -842,8 +856,8 @@ class RemainingCoverageTests(Base):
     # Verifies read_toml, _check_keys, _decode_key, _validate mutations and build_context validation edge cases.
     def test_settings_and_context_validation_edges(self):
         from bse.context import _date_formats_ok, build_context
-        from bse.settings import _check_keys, _decode_key, _validate, read_toml
         from bse.errors import BseError
+        from bse.settings import _check_keys, _decode_key, _validate, read_toml
         e = self.make_env()
         # read_toml edges
         self.assertEqual(read_toml(e.tmp / "absent.toml", must_exist=False), {})
@@ -966,6 +980,7 @@ class RemainingCoverageTests(Base):
     # Verifies extract_header_block, verify_headings, parse_table numeric cells, desc reconcile and E-UNKNOWN.quarantine.
     def test_parsing_header_table_validation_and_errors(self):
         from datetime import date
+
         from bse.parsing.header_block import extract_header_block
         from bse.parsing.table import RawTxn, parse_table, verify_headings
         from bse.validation import reconcile

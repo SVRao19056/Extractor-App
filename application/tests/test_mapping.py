@@ -3,13 +3,11 @@ import unittest
 from datetime import datetime
 
 import openpyxl
-
 from helpers import Env
 
-from bse import budget, mapping
+from bse import budget, intake, mapping
 from bse.persistence import open_repository
 from bse.report_workbook import create_report
-from bse import intake
 
 
 def budget_workbook(path):

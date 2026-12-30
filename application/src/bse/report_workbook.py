@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -9,12 +8,10 @@ from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from . import history
-from . import budget, headings, mapping, period_sheet, summary
+from . import budget, headings, history, mapping, period_sheet, summary
 from .errors import BseError
-from .report_check import check_report
 from .persistence.sqlite import SqliteRepository
-
+from .report_check import check_report
 
 DARK_GREY = "666666"
 LIGHT_GREY = "D9E1F2"

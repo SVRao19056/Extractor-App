@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import openpyxl
-
 from helpers import Env
 
 from bse import cli, history

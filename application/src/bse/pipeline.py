@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__, logs
+from .audit import AuditLogger, current_actor
 from .backup import backup_database
 from .bank import enrol, resolve_bank, source_hash, verify_account
-from .audit import AuditLogger, current_actor
 from .context import SourceContext, build_context
 from .errors import BseError
 from .parsing.dates import parse_local_datetime, parse_period
@@ -23,7 +23,7 @@ from .privacy.hasher import PiiHasher
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .privacy.scanner import Finding, PiiScanner
 from .reader import check_file, locate, read_rows, sha256_file
-from .settings import Settings, load_keys, for_bank
+from .settings import Settings, for_bank, load_keys
 from .validation import check_currency, outside_period, reconcile
 
 MONEY_FIELDS = ("overdraft_limit", "unavailable_balance", "reserved_balance", "authorised_balance",

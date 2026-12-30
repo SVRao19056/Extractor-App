@@ -117,3 +117,14 @@ Do not report a task complete if any `ResourceWarning` or unclosed handle appear
   bandit -c pyproject.toml -r src
   pip-audit --skip-editable
   python -X tracemalloc -W error -m pytest --cov=ledger_aegis_etl --cov-branch --cov-report=term-missing
+
+## 5. NDOC Module & Symbol Documentation Policy
+- **Mandatory File Headers:** Every new or modified Python source and test file under `application/src/` and `application/tests/` MUST begin with a module docstring declaring `File:`, `Module:`, `Purpose:`, `Inputs:`, and `Outputs:`.
+- **Public Symbol Docstrings:** Every public class, method, and function MUST include an NDOC-style docstring specifying `Purpose:`, `Inputs:`, and `Outputs:` (and `Raises:` / `Side Effects:` where applicable).
+- **Zero-PII in Docstrings:** Never include real PII, internal hostnames, or API tokens in docstring examples.
+- **Automated Documentation Gate:** Documentation coverage and docstring syntax must pass in CI/devtool checks:
+  ```bash
+  interrogate -v --fail-under 95 application/src
+  ruff check --select D application/src/bse/identity
+  ```
+
