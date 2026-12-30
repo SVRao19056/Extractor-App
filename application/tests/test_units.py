@@ -19,7 +19,7 @@ from bse.privacy.hasher import PiiHasher
 from bse.privacy.rules import (PRIORITY, ChecksumRule, RegexRule, WordListRule, builtin_rules, fold,
                                region_rules)
 from bse.privacy.scanner import PiiScanner
-from bse.settings import read_toml
+from bse.settings import read_config
 from helpers import HOLDER, PROJECT, key
 import base64
 
@@ -169,7 +169,7 @@ class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
 class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
     def setUp(self):
         self.hasher = PiiHasher(base64.urlsafe_b64decode(key(1) + "="), "k1")
-        pack = read_toml(PROJECT / "regions" / "PT.toml")
+        pack = read_config(PROJECT / "regions" / "PT.yaml")
         self.rules = builtin_rules() + region_rules(pack["rule"])
 
     def scan(self, text, extra=(), action="redact", seeds=False):
@@ -283,7 +283,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
     # Verifies PT-TRANSFER-COUNTERPARTY is disabled by default and redacts counterparty names when enabled.
     def test_counterparty_rule_is_off_by_default_and_works_when_enabled(self):
         self.assertEqual(self.cats(self.scan("TRF. FULANO DE TAL")), [])
-        pack = read_toml(PROJECT / "regions" / "PT.toml")["rule"]
+        pack = read_config(PROJECT / "regions" / "PT.yaml")["rule"]
         for r in pack:
             if r["id"] == "PT-TRANSFER-COUNTERPARTY":
                 r["enabled"] = True
@@ -308,15 +308,15 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
         self.assertEqual(cm.exception.code, "E-PII-RULE-INVALID")
 
         with tempfile.TemporaryDirectory() as td:
-            p = os.path.join(td, "rules.toml")
+            p = os.path.join(td, "rules.yaml")
             from pathlib import Path
             path = Path(p)
             for body, expected in (
-                ('schema_version = 1\n[extra]\nx = 1\n', "E-CFG-UNKNOWN-KEY"),
-                ('schema_version = 1\n' + '\n'.join(
-                    f'[[regex]]\nid = "USR-R{i}"\npattern = "a"' for i in range(101)), "E-PII-RULE-INVALID"),
-                ('schema_version = 1\n[[regex]]\nid = "BAD"\npattern = "a"\n', "E-PII-RULE-INVALID"),
-                ('schema_version = 1\n[[regex]]\nid = "USR-F"\npattern = "a"\nflags = ["NOPE"]\n', "E-PII-RULE-INVALID"),
+                ('schema_version: 1\nextra: {x: 1}\n', "E-CFG-UNKNOWN-KEY"),
+                ('schema_version: 1\nregex:\n' + ''.join(
+                    f'  - {{id: USR-R{i}, pattern: a}}\n' for i in range(101)), "E-PII-RULE-INVALID"),
+                ('schema_version: 1\nregex:\n  - {id: BAD, pattern: a}\n', "E-PII-RULE-INVALID"),
+                ('schema_version: 1\nregex:\n  - {id: USR-F, pattern: a, flags: [NOPE]}\n', "E-PII-RULE-INVALID"),
             ):
                 path.write_text(body, encoding="utf-8")
                 path.chmod(0o600)

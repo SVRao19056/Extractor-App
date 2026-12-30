@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import openpyxl
+import yaml
 
 PROJECT = Path(__file__).resolve().parents[1]
 HOLDER = "MARIA TESTE SILVA"
@@ -70,6 +71,17 @@ def key(b: int) -> str:
     return base64.urlsafe_b64encode(bytes([b]) * 32).decode().rstrip("=")
 
 
+def write_yaml(path, data) -> None:
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+
+def edit_config(path, change) -> None:
+    """Load a YAML configuration file, apply change(data), write it back."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(data)
+    write_yaml(path, data)
+
+
 class Env:
     """A throw-away config directory, inbox, quarantine and SQLite database."""
 
@@ -83,52 +95,29 @@ class Env:
         self.errors = self.tmp / "errors"
         self.db = self.tmp / "data" / "test.sqlite3"
         self.inbox.mkdir(); (self.tmp / "data").mkdir(mode=0o700)
-        (self.cfg / "settings" / "dev.toml").write_text(f'''schema_version = 1
-[environment]
-name = "dev"
-[database]
-driver = "sqlite"
-path = "{self.db.as_posix()}"
-[files]
-inbox = "{self.inbox.as_posix()}"
-quarantine = "{self.quarantine.as_posix()}"
-archive = "{(self.tmp / 'processed').as_posix()}"
-errors = "{self.errors.as_posix()}"
-duplicate = "{(self.tmp / 'Duplicate File').as_posix()}"
-after_success = "keep"
-[security]
-require_enrolled_account = false
-[pii]
-allow_flag_only = true
-[logging]
-level = "WARNING"
-''')
-        rules = self.tmp / "pii_rules.user.toml"
-        parts = ["schema_version = 1\n"]
-        if user_words:
-            parts.append('[[word_list]]\nid = "USR-TEST"\ncategory = "PERSON_NAME"\nwords = '
-                         + str(list(user_words)).replace("'", '"') + "\nwhole_word = true\naction = \"redact\"\n")
-        if user_regex:
-            for i, (pat, act) in enumerate(user_regex):
-                parts.append(f"[[regex]]\nid = \"USR-RX{i}\"\ncategory = \"CUSTOM\"\npattern = '{pat}'\naction = \"{act}\"\n")
-        rules.write_text("".join(parts))
+        write_yaml(self.cfg / "settings" / "dev.yaml", {
+            "schema_version": 1, "environment": {"name": "dev"},
+            "database": {"driver": "sqlite", "path": self.db.as_posix()},
+            "files": {"inbox": self.inbox.as_posix(), "quarantine": self.quarantine.as_posix(),
+                      "archive": (self.tmp / "processed").as_posix(), "errors": self.errors.as_posix(),
+                      "duplicate": (self.tmp / "Duplicate File").as_posix(), "after_success": "keep"},
+            "security": {"require_enrolled_account": False},
+            "pii": {"allow_flag_only": True}, "logging": {"level": "WARNING"}})
+        rules = self.tmp / "pii_rules.user.yaml"
+        word_rules = [{"id": "USR-TEST", "category": "PERSON_NAME", "words": list(user_words),
+                       "whole_word": True, "action": "redact"}] if user_words else []
+        regex_rules = [{"id": f"USR-RX{i}", "category": "CUSTOM", "pattern": pattern, "action": action}
+                       for i, (pattern, action) in enumerate(user_regex or [])]
+        write_yaml(rules, {"schema_version": 1, **({"word_list": word_rules} if word_rules else {}),
+                           **({"regex": regex_rules} if regex_rules else {})})
         rules.chmod(0o600)
-        lim = "".join(f"{k} = {v}\n" for k, v in (limits or {}).items())
-        self.user = self.tmp / "user_settings.toml"
-        self.user.write_text(f'''schema_version = 1
-[source]
-region = "{region}"
-currency = "{currency}"
-profile = "{profile}"
-[pii]
-{'action = "' + pii_action + '"' if pii_action else ''}
-rules_file = "{rules.as_posix()}"
-[banks]
-names = ["Montepio"]
-{'[limits]' if lim else ''}
-{lim}
-{extra_user}
-''')
+        user = {"schema_version": 1, "source": {"region": region, "currency": currency, "profile": profile},
+                "pii": {**({"action": pii_action} if pii_action else {}), "rules_file": rules.as_posix()},
+                "banks": {"names": ["Montepio"]}, **({"limits": dict(limits)} if limits else {})}
+        for key_, value in (yaml.safe_load(extra_user) or {}).items():
+            user[key_] = {**user[key_], **value} if isinstance(user.get(key_), dict) else value
+        self.user = self.tmp / "user_settings.yaml"
+        write_yaml(self.user, user)
         self.user.chmod(0o600)
         self.environ = {"BSE_ENV": "dev", "BSE_HMAC_KEY_ID": "ktest1", "BSE_HMAC_KEY": key(1),
                         "BSE_AUDIT_KEY": key(2)}

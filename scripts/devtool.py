@@ -106,10 +106,10 @@ def write_user_settings(path: Path) -> None:
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy(APP / "user" / "user_settings.toml.example", path)
+    shutil.copy(APP / "user" / "user_settings.yaml.example", path)
     text = path.read_text(encoding="utf-8")
     # the example points at a PII word list that does not exist yet: leave it out until the developer creates one
-    path.write_text("\n".join(l for l in text.splitlines() if not l.startswith("rules_file")) + "\n", encoding="utf-8")
+    path.write_text("\n".join(l for l in text.splitlines() if not l.strip().startswith("rules_file")) + "\n", encoding="utf-8")
     if os.name != "nt":
         path.chmod(0o600)
 
@@ -159,7 +159,7 @@ def cmd_smoke(a) -> int:
     try:
         need(bse(["keys", "init", "--env", "dev"], env), "create keys")
         load_dev_env(env, home / "keys")
-        write_user_settings(home / ".config" / "bse" / "user_settings.toml")
+        write_user_settings(home / ".config" / "bse" / "user_settings.yaml")
         (home / "bse" / "inbox").mkdir(parents=True)
         make_workbook(home / "bse" / "inbox" / "synthetic.xlsx")
         steps = [(["settings", "validate"], 0), (["db", "migrate"], 0), (["extract", "synthetic.xlsx", "--dry-run"], 0),

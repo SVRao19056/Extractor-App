@@ -1,0 +1,26 @@
+schema_version: 1
+
+environment:
+  name: dev
+
+database:
+  backup_retain: 10  # newest database backups kept; older ones are deleted
+  driver: sqlite
+  path: ~/.local/share/bse/dev.sqlite3  # outside the repository; created with mode 600
+
+files:
+  inbox: ~/bse/inbox
+  quarantine: ~/bse/quarantine
+  archive: ~/bse/processed
+  errors: ~/bse/errors
+  duplicate: ~/bse/Duplicate File
+  after_success: keep
+
+watcher:
+  poll_seconds: 5
+
+pii:
+  allow_flag_only: true
+
+logging:
+  level: DEBUG

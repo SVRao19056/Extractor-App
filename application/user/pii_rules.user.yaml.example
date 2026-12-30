@@ -1,4 +1,4 @@
-# Copy instruction (manual operation): copy this example to ~/.config/bse/pii_rules.user.toml,
+# Copy instruction (manual operation): copy this example to ~/.config/bse/pii_rules.user.yaml,
 # restrict it to the owner (mode 600), and keep the populated file outside the repository.
 # This file may hold real names: treat it as sensitive and never commit it (SEC-11).
 # The application/developer setup tool does not copy or populate this PII rules file automatically;
@@ -100,46 +100,43 @@
 # pattern = 'SAMPLE\s?\d{6,}'
 # flags = ["IGNORECASE"]
 # action = "flag"
-schema_version = 1
+schema_version: 1
 
-[[word_list]]
-id = "USR-FAMILY"            # must match ^USR-[A-Z0-9_-]{1,40}$
-category = "PERSON_NAME"
-# Complete-name examples: add the authorized/local variants intended to be detected.
-words = ["Example Person", "Sample Person"]
-whole_word = true
-action = "redact"
+word_list:
+  - id: USR-FAMILY  # must match ^USR-[A-Z0-9_-]{1,40}$
+    category: PERSON_NAME
+    # Complete-name examples: add the authorized/local variants intended to be detected.
+    words: [Example Person, Sample Person]
+    whole_word: true
+    action: redact
 
-[[regex]]
-# Rule ID (not PII): USR- identifies a user rule; EMPLOYER-REF describes the purpose.
-# The pattern matches REF optionally followed by whitespace and 6 or more digits.
-id = "USR-EMPLOYER-REF"
-category = "CUSTOM"
-pattern = 'REF\s?\d{6,}'
-flags = ["IGNORECASE"]
-action = "flag"
+  - id: USR-EMAIL
+    category: EMAIL
+    words: [john.doe@example.invalid, family@example.invalid]
+    whole_word: true
+    action: redact
 
-#EMAIL
- [[word_list]]
- id = "USR-EMAIL"
- category = "EMAIL"
- words = ["john.doe@example.invalid", "family@example.invalid"]
- whole_word = true
- action = "redact"
+    # ADDRESS_PART
+  - id: USR-ADDRESS
+    category: ADDRESS_PART
+    words: [1 Example Street, Example Square, 0000-000]
+    whole_word: true
+    action: redact
 
- # ADDRESS_PART
- [[word_list]]
- id = "USR-ADDRESS"
- category = "ADDRESS_PART"
- words = ["1 Example Street", "Example Square", "0000-000"]
- whole_word = true
- action = "redact"
+    # ACCOUNT_LIKE
+  - id: USR-ACCOUNT-LIKE
+    category: ACCOUNT_LIKE
+    words: [ACCOUNT-SAMPLE-001]
+    whole_word: true
+    action: redact
 
- # ACCOUNT_LIKE
- [[word_list]]
- id = "USR-ACCOUNT-LIKE"
- category = "ACCOUNT_LIKE"
- words = ["ACCOUNT-SAMPLE-001"]
- whole_word = true
- action = "redact"
+regex:
+    # Rule ID (not PII): USR- identifies a user rule; EMPLOYER-REF describes the purpose.
+    # The pattern matches REF optionally followed by whitespace and 6 or more digits.
+  - id: USR-EMPLOYER-REF
+    category: CUSTOM
+    pattern: REF\s?\d{6,}
+    flags: [IGNORECASE]
+    action: flag
 
+    #EMAIL

@@ -20,6 +20,7 @@ from . import history
 from .backup import backup_database
 from .onboarding import onboard, registered
 from .report_scope import scoped_database
+from .configfile import parse_config, toml_to_yaml
 from .bank import ask_bank, fill_source, resolve_bank, source_hash, unsourced
 from .privacy.hasher import PiiHasher
 from .audit import AuditLogger, current_actor
@@ -198,6 +199,25 @@ def cmd_watch(args) -> int:
     except BseError as exc:
         _report(exc)
         return exc.exit_code
+    return 0
+
+
+def cmd_settings_convert(args) -> int:
+    source = Path(args.user_settings or "~/.config/bse/user_settings.toml").expanduser()
+    try:
+        data = parse_config(source)
+        rules = data.get("pii", {}).get("rules_file")
+        if rules and Path(rules).suffix == ".toml":
+            old = Path(rules).expanduser()
+            new = old.with_suffix(".yaml")
+            if old.is_file():
+                print(f"written: {toml_to_yaml(old, new)}")
+                data["pii"]["rules_file"] = str(Path(rules).with_suffix(".yaml").as_posix())
+        print(f"written: {toml_to_yaml(source, source.with_suffix('.yaml'), {'pii': data['pii']} if 'pii' in data else None)}")
+    except (OSError, ValueError) as exc:
+        print(f"status=REJECTED detail=could not convert ({type(exc).__name__})", file=sys.stderr)
+        return 2
+    print("originals kept; the .yaml files are now used (comments are not carried over)")
     return 0
 
 
@@ -803,7 +823,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"bse {__version__}")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--env", choices=["dev", "test", "staging", "prod"], help="environment (or BSE_ENV)")
-    common.add_argument("--user-settings", help="path to user_settings.toml (or BSE_USER_SETTINGS)")
+    common.add_argument("--user-settings", help="path to user_settings.yaml (or BSE_USER_SETTINGS)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     e = sub.add_parser("extract", parents=[common], help="extract one statement workbook from the inbox")
@@ -843,6 +863,8 @@ def main(argv: list[str] | None = None) -> int:
     ss = s.add_subparsers(dest="sub", required=True)
     ss.add_parser("validate", parents=[common]).set_defaults(fn=cmd_settings_validate)
     ss.add_parser("show", parents=[common]).set_defaults(fn=cmd_settings_show)
+    ss.add_parser("convert", parents=[common],
+                  help="write your TOML settings as YAML, keeping the originals").set_defaults(fn=cmd_settings_convert)
 
     a = sub.add_parser("audit", help="audit chain")
     aa = a.add_subparsers(dest="sub", required=True)

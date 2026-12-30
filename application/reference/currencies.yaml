@@ -1,0 +1,19 @@
+schema_version: 1
+table_date: '2026-11-27'  # review against ISO 4217 amendments (RISK-11)
+
+currency:
+  - code: EUR
+    exponent: 2
+  - code: USD
+    exponent: 2
+  - code: GBP
+    exponent: 2
+  - code: CHF
+    exponent: 2
+  - code: BRL
+    exponent: 2
+  - code: JPY
+    exponent: 0
+
+  - code: INR
+    exponent: 2

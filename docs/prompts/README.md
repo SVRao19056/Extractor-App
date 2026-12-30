@@ -76,3 +76,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-068 | 68_per_bank_settings_and_manual.md | Per-bank settings, update folders and user manual |
 | P-069 | 69_step_by_step_manual.md | Step-by-step user manual |
 | P-070 | 70_bank_onboarding.md | Bank onboarding, per-bank mapping and other regions |
+| P-071 | 71_yaml_and_account_profiles.md | YAML configuration and bank-account profiles |

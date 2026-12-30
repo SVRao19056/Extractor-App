@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errors import BseError
-from ..settings import read_toml
+from ..settings import read_config
 from . import checksums
 
 PRIORITY = {"seed": 100, "checksum": 80, "region": 60, "builtin": 40, "user_word": 30, "user_regex": 20, "weak": 10}
@@ -193,7 +193,7 @@ def _probe_regexes(items: list[tuple[str, str, int]]) -> None:
 def user_rules(path: Path | None) -> list[PiiRule]:
     if path is None:
         return []
-    data = read_toml(path, private=True)
+    data = read_config(path, private=True)
     rules: list[PiiRule] = []
     ids: set[str] = set()
     probe: list[tuple[str, str, int]] = []

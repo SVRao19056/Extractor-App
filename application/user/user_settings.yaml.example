@@ -1,0 +1,23 @@
+# Copy to ~/.config/bse/user_settings.yaml (owner-only, mode 600). Never commit the real file.
+schema_version: 1
+
+source:
+  region: PT  # ISO 3166-1 alpha-2, must have a region pack in regions/
+  currency: EUR  # ISO 4217, must be in reference/currencies.yaml
+  profile: pt_montepio_v1  # layout profile; must list this region and currency
+
+
+pii:
+  action: redact  # "redact" or "flag" (flag only where the environment allows)
+  rules_file: ~/.config/bse/pii_rules.user.yaml
+
+banks:
+  # Banks whose statements you upload. With one name it is the default source; with several, pass --bank <name>.
+  # Put your real bank name only in your own user_settings.yaml, which is not checked in.
+  names: [My Bank]
+  # A bank that differs gets its own block, for example:
+  # source:
+  #   "My Bank":
+  #     region: PT
+  #     currency: EUR
+  #     profile: pt_montepio_v1

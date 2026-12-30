@@ -213,6 +213,8 @@ No PII or raw statement values are recorded here.
 | 206 | 2026-12-28 | User | Prompt received | Bank onboarding persisted in the database, per-bank mappings, PII evaluation for other regions, a statement imported per bank. | P-070 |
 | 207 | 2026-12-28 | Claude | Decision | Region differences kept in data files; `[pii]` settings unchanged. US and IN layouts are samples tested with synthetic data. | P-070 |
 | 208 | 2026-12-28 | Claude | File changed | Migration 0015, onboarding, region packs, parsing options, bank mappings, per-bank reports, tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-070 |
+| 209 | 2026-12-29 | User | Prompt received | Change configuration files to YAML; per bank-account profiles with their own currency (stages 1 and 2 of the approved plan). | P-071 |
+| 210 | 2026-12-29 | Claude | File changed | Stage 1: YAML configuration with a restricted safe loader, `settings convert`, PyYAML locked. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

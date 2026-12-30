@@ -5,8 +5,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .configfile import find_config
 from .errors import BseError
-from .settings import Settings, read_toml
+from .settings import Settings, read_config
 
 _REGION = re.compile(r"^[A-Z]{2}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -86,18 +87,18 @@ def build_context(settings: Settings) -> SourceContext:
         raise BseError("E-CFG-PROFILE-MISMATCH", "profile id has an invalid form")
 
     cdir = settings.config_dir
-    pack_path = cdir / "regions" / f"{region}.toml"
+    pack_path = find_config(cdir / "regions", region)
     if not pack_path.is_file():
         raise BseError("E-CFG-REGION-UNSUPPORTED", f"no region pack for {region}")
-    table = read_toml(cdir / "reference" / "currencies.toml")
+    table = read_config(find_config(cdir / "reference", "currencies"))
     exps = {c["code"]: c["exponent"] for c in table.get("currency", [])}
     if currency not in exps:
         raise BseError("E-CFG-CURRENCY-UNKNOWN", f"{currency} is not in the currency table")
-    prof_path = cdir / "profiles" / f"{profile_id}.toml"
+    prof_path = find_config(cdir / "profiles", profile_id)
     if not prof_path.is_file():
         raise BseError("E-CFG-PROFILE-MISMATCH", f"profile {profile_id} not found")
 
-    pdata = read_toml(prof_path)
+    pdata = read_config(prof_path)
     p = pdata["profile"]
     if region not in p["supported_regions"] or currency not in p["supported_currencies"]:
         raise BseError("E-CFG-PROFILE-MISMATCH", "profile does not support this region and currency")
@@ -127,7 +128,7 @@ def build_context(settings: Settings) -> SourceContext:
     if profile.row_order not in ("asc", "desc") or profile.profile_id != profile_id:
         raise BseError("E-CFG-PROFILE-MISMATCH", "profile content is inconsistent")
 
-    rdata = read_toml(pack_path)
+    rdata = read_config(pack_path)
     pack = RegionPack(rdata["region"]["code"], rdata["region"]["version"],
                       tuple(rdata["region"]["usual_currencies"]), tuple(rdata.get("rule", [])))
     if pack.region_code != region:

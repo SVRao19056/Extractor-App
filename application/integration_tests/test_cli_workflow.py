@@ -26,8 +26,8 @@ class CliWorkflowTests(unittest.TestCase):
         self.home = Path(temp.name)
         config = self.home / ".config" / "bse"
         config.mkdir(parents=True)
-        for example, name in (("user_settings.toml.example", "user_settings.toml"),
-                              ("pii_rules.user.toml.example", "pii_rules.user.toml")):
+        for example, name in (("user_settings.yaml.example", "user_settings.yaml"),
+                              ("pii_rules.user.yaml.example", "pii_rules.user.yaml")):
             shutil.copy(APP / "user" / example, config / name)
             (config / name).chmod(0o600)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("BSE_")}

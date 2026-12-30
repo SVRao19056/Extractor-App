@@ -13,7 +13,8 @@ from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.persistence.sqlite import SqliteRepository
 from bse.settings import load_keys
-from helpers import ACCOUNT, HOLDER, HEADINGS, PROJECT, TXNS, Env, key, make_workbook, zip_with_extra
+import yaml
+from helpers import ACCOUNT, HOLDER, HEADINGS, PROJECT, TXNS, Env, key, make_workbook, zip_with_extra, edit_config, write_yaml
 
 
 class Base(unittest.TestCase):
@@ -300,8 +301,7 @@ class LoadTests(Base):
     def test_after_success_delete_and_archive(self):
         for rule in ("delete", "archive"):
             e = self.make_env()
-            cfg = (e.cfg / "settings" / "dev.toml")
-            cfg.write_text(cfg.read_text().replace('after_success = "keep"', f'after_success = "{rule}"'))
+            edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d["files"].update(after_success=rule))
             e.workbook()
             self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
             self.assertFalse((e.inbox / "statement.xlsx").exists())
@@ -426,8 +426,7 @@ class RejectionTests(Base):
     # Verifies running-balance mismatches reject and quarantine the file when validation.reconcile is 'reject'.
     def test_reconcile_can_reject(self):
         e = self.make_env()
-        cfg = e.cfg / "settings" / "base.toml"
-        cfg.write_text(cfg.read_text().replace('reconcile = "warn"', 'reconcile = "reject"'))
+        edit_config(e.cfg / "settings" / "base.yaml", lambda d: d["validation"].update(reconcile="reject"))
         make_workbook(e.inbox / "statement.xlsx")
         import openpyxl
         wb = openpyxl.load_workbook(e.inbox / "statement.xlsx")
@@ -480,15 +479,13 @@ class ConfigTests(Base):
         """A new region, currency and profile need only files, no code (ADR-05)."""
         e = Env(region="US", currency="USD", profile="us_test_v1")
         self.addCleanup(e.cleanup)
-        prof = (PROJECT / "profiles" / "pt_montepio_v1.toml").read_text(encoding="utf-8")
-        prof = (prof.replace('id = "pt_montepio_v1"', 'id = "us_test_v1"').replace('["PT"]', '["US"]')
-                .replace('["EUR"]', '["USD"]').replace('decimal_separator    = ","', 'decimal_separator    = "."')
-                .replace('thousands_separators = [".", " ", "\\u00a0", "\\u202f"]', 'thousands_separators = [","]')
-                .replace('day_first            = true', 'day_first            = false')
-                .replace('"%d-%m-%Y", "%d/%m/%Y"', '"%m/%d/%Y"').replace("Europe/Lisbon", "America/New_York"))
-        (e.cfg / "profiles" / "us_test_v1.toml").write_text(prof, encoding="utf-8")
-        (e.cfg / "regions" / "US.toml").write_text(
-            'schema_version = 1\n[region]\ncode = "US"\nversion = "0.0.1"\nusual_currencies = ["USD"]\n')
+        prof = yaml.safe_load((PROJECT / "profiles" / "pt_montepio_v1.yaml").read_text(encoding="utf-8"))
+        prof["profile"].update(id="us_test_v1", supported_regions=["US"], supported_currencies=["USD"])
+        prof["locale"].update(decimal_separator=".", thousands_separators=[","], day_first=False,
+                              date_formats=["%m/%d/%Y"], timezone="America/New_York")
+        write_yaml(e.cfg / "profiles" / "us_test_v1.yaml", prof)
+        write_yaml(e.cfg / "regions" / "US.yaml", {"schema_version": 1, "region": {
+            "code": "US", "version": "0.0.1", "usual_currencies": ["USD"]}})
         ctx = e.context()
         self.assertEqual((ctx.region_code, ctx.currency.code, ctx.locale.decimal_separator), ("US", "USD", "."))
         from bse.parsing.money import parse_money
@@ -498,17 +495,17 @@ class ConfigTests(Base):
     def test_unusual_currency_warns(self):
         e = Env(currency="USD")
         self.addCleanup(e.cleanup)
-        p = e.cfg / "profiles" / "pt_montepio_v1.toml"
-        p.write_text(p.read_text(encoding="utf-8").replace('supported_currencies = ["EUR"]', 'supported_currencies = ["EUR", "USD"]'), encoding="utf-8")
+        edit_config(e.cfg / "profiles" / "pt_montepio_v1.yaml",
+                    lambda d: d["profile"].update(supported_currencies=["EUR", "USD"]))
         self.assertEqual(e.context().warnings, ("W-CFG-UNUSUAL-CURRENCY",))
 
     # Verifies user_settings.toml cannot override disallowed sections or forbidden locale overrides.
     def test_user_layer_allow_list(self):  # T-10, SEC-10
         from bse.settings import load_settings
-        for extra, code in [('[database]\npath = "/tmp/x"', "E-CFG-NOT-ALLOWED"),
-                            ('[hashing]\ntoken_hex_len = 8', "E-CFG-NOT-ALLOWED"),
-                            ('[logging]\nlevel = "DEBUG"', "E-CFG-NOT-ALLOWED"),
-                            ('[source.overrides]\ndecimal_separator = "."', "E-CFG-NOT-ALLOWED")]:
+        for extra, code in [('database: {path: /tmp/x}', "E-CFG-NOT-ALLOWED"),
+                            ('hashing: {token_hex_len: 8}', "E-CFG-NOT-ALLOWED"),
+                            ('logging: {level: DEBUG}', "E-CFG-NOT-ALLOWED"),
+                            ('source: {overrides: {decimal_separator: "."}}', "E-CFG-NOT-ALLOWED")]:
             e = Env(extra_user=extra)
             self.addCleanup(e.cleanup)
             with self.assertRaises(BseError) as cm:
@@ -522,7 +519,7 @@ class ConfigTests(Base):
         with self.assertRaises(BseError) as cm:
             e.settings()
         self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
-        e = Env(extra_user="[surprise]\nx = 1")
+        e = Env(extra_user="surprise: {x: 1}")
         self.addCleanup(e.cleanup)
         with self.assertRaises(BseError) as cm:
             e.settings()
@@ -533,8 +530,7 @@ class ConfigTests(Base):
         e = Env(pii_action="flag")
         self.addCleanup(e.cleanup)
         self.assertIn("W-PII-FLAG-ONLY", e.settings().warnings)
-        dev = e.cfg / "settings" / "dev.toml"
-        dev.write_text(dev.read_text().replace("allow_flag_only = true", "allow_flag_only = false"))
+        edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d["pii"].update(allow_flag_only=False))
         with self.assertRaises(BseError) as cm:
             e.settings()
         self.assertEqual(cm.exception.code, "E-CFG-NOT-ALLOWED")
@@ -561,7 +557,7 @@ class ConfigTests(Base):
             e.settings()
         self.assertEqual(cm.exception.code, "E-CFG-FILE-PERMS")
         e.user.chmod(0o600)
-        rules = e.tmp / "pii_rules.user.toml"
+        rules = e.tmp / "pii_rules.user.yaml"
         rules.chmod(0o644)
         from bse.privacy.rules import user_rules
         with self.assertRaises(BseError) as cm:
@@ -573,20 +569,8 @@ class ConfigTests(Base):
         from bse.settings import load_settings
         e = Env()
         self.addCleanup(e.cleanup)
-        dev = e.cfg / "settings" / "dev.toml"
-        pg = lambda host, ssl: dev.write_text(dev.read_text(encoding="utf-8").split("[database]")[0] + f'''[database]
-driver = "postgres"
-host = "{host}"
-dbname = "x"
-user = "u"
-sslmode = "{ssl}"
-[files]
-inbox = "{e.inbox.as_posix()}"
-quarantine = "{e.quarantine.as_posix()}"
-after_success = "keep"
-[pii]
-allow_flag_only = true
-''', encoding="utf-8")
+        pg = lambda host, ssl: edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d.update(
+            database={"driver": "postgres", "host": host, "dbname": "x", "user": "u", "sslmode": ssl}))
         pg("db.example.com", "disable")
         with self.assertRaises(BseError):
             e.settings()
@@ -605,23 +589,23 @@ allow_flag_only = true
             e = Env(user_regex=[(pat, "flag")])
             self.addCleanup(e.cleanup)
             with self.assertRaises(BseError) as cm:
-                user_rules(e.tmp / "pii_rules.user.toml")
+                user_rules(e.tmp / "pii_rules.user.yaml")
             self.assertIn(cm.exception.code, ("E-PII-RULE-UNSAFE", "E-PII-RULE-INVALID"), pat)
         e = Env(user_regex=[(r"REF\s?\d{6,}", "flag")])
         self.addCleanup(e.cleanup)
-        self.assertEqual(len(user_rules(e.tmp / "pii_rules.user.toml")), 1)
+        self.assertEqual(len(user_rules(e.tmp / "pii_rules.user.yaml")), 1)
 
     # Verifies invalid word-list IDs, short words, unknown categories and uncompilable regexes raise E-PII-RULE-INVALID.
     def test_user_rule_validation(self):
         from bse.privacy.rules import user_rules
         e = Env()
         self.addCleanup(e.cleanup)
-        p = e.tmp / "pii_rules.user.toml"
-        for body in ('[[word_list]]\nid = "bad id"\nwords = ["abc"]\n',
-                     '[[word_list]]\nid = "USR-A"\nwords = ["a"]\n',
-                     '[[word_list]]\nid = "USR-A"\ncategory = "NOPE"\nwords = ["abc"]\n',
-                     '[[regex]]\nid = "USR-A"\npattern = "["\n'):
-            p.write_text("schema_version = 1\n" + body)
+        p = e.tmp / "pii_rules.user.yaml"
+        for body in ('word_list:\n  - {id: "bad id", words: [abc]}\n',
+                     'word_list:\n  - {id: USR-A, words: [a]}\n',
+                     'word_list:\n  - {id: USR-A, category: NOPE, words: [abc]}\n',
+                     'regex:\n  - {id: USR-A, pattern: "["}\n'):
+            p.write_text("schema_version: 1\n" + body)
             p.chmod(0o600)
             with self.assertRaises(BseError) as cm:
                 user_rules(p)
@@ -799,8 +783,7 @@ class RemainingCoverageTests(Base):
 
         # Period validation in reject mode
         e3 = self.make_env()
-        cfg = e3.cfg / "settings" / "base.toml"
-        cfg.write_text(cfg.read_text(encoding="utf-8").replace('period    = "warn"', 'period    = "reject"'), encoding="utf-8")
+        edit_config(e3.cfg / "settings" / "base.yaml", lambda d: d["validation"].update(period="reject"))
         e3.workbook(txns=[("2026-10-01", "EARLY", -100)])
         self.assertEqual(e3.run("statement.xlsx").code, "E-PERIOD")
 
@@ -839,28 +822,28 @@ class RemainingCoverageTests(Base):
         con.close()
         self.assertEqual(logger.verify_chain(), (1, 1))
 
-    # Verifies read_toml, _check_keys, _decode_key, _validate mutations and build_context validation edge cases.
+    # Verifies read_config, _check_keys, _decode_key, _validate mutations and build_context validation edge cases.
     def test_settings_and_context_validation_edges(self):
         from bse.context import _date_formats_ok, build_context
-        from bse.settings import _check_keys, _decode_key, _validate, read_toml
+        from bse.settings import _check_keys, _decode_key, _validate, read_config
         from bse.errors import BseError
         e = self.make_env()
-        # read_toml edges
-        self.assertEqual(read_toml(e.tmp / "absent.toml", must_exist=False), {})
+        # read_config edges
+        self.assertEqual(read_config(e.tmp / "absent.toml", must_exist=False), {})
         big = e.tmp / "big.toml"
         big.write_bytes(b"a" * 1_048_577)
         with self.assertRaises(BseError) as cm:
-            read_toml(big)
+            read_config(big)
         self.assertEqual(cm.exception.code, "E-CFG-FILE-PERMS")
-        bad_toml = e.tmp / "bad.toml"
-        bad_toml.write_text("[broken", encoding="utf-8")
+        bad = e.tmp / "bad.yaml"
+        bad.write_text("key: [broken", encoding="utf-8")
         with self.assertRaises(BseError) as cm:
-            read_toml(bad_toml)
+            read_config(bad)
         self.assertEqual(cm.exception.code, "E-CFG-MISSING")
-        bad_ver = e.tmp / "badver.toml"
-        bad_ver.write_text("schema_version = 2\n", encoding="utf-8")
+        bad_ver = e.tmp / "badver.yaml"
+        bad_ver.write_text("schema_version: 2\n", encoding="utf-8")
         with self.assertRaises(BseError) as cm:
-            read_toml(bad_ver)
+            read_config(bad_ver)
         self.assertEqual(cm.exception.code, "E-CFG-UNKNOWN-KEY")
 
         with self.assertRaises(BseError) as cm:
@@ -911,14 +894,15 @@ class RemainingCoverageTests(Base):
                 _validate(cfg, "dev")
 
         # load_settings missing source.* and invalid banks.names
-        e.user.write_text('schema_version = 1\n[source]\nregion = "PT"\ncurrency = "EUR"\n', encoding="utf-8")
+        source = {"region": "PT", "currency": "EUR"}
+        write_yaml(e.user, {"schema_version": 1, "source": source})
         e.user.chmod(0o600)
         with self.assertRaises(BseError) as cm:
             e.settings()
         self.assertEqual(cm.exception.code, "E-CFG-MISSING")
 
-        e.user.write_text('schema_version = 1\n[source]\nregion = "PT"\ncurrency = "EUR"\nprofile = "pt_montepio_v1"\n'
-                          '[banks]\nnames = [""]\n', encoding="utf-8")
+        write_yaml(e.user, {"schema_version": 1, "source": {**source, "profile": "pt_montepio_v1"},
+                            "banks": {"names": [""]}})
         e.user.chmod(0o600)
         with self.assertRaises(BseError) as cm:
             e.settings()
@@ -934,36 +918,27 @@ class RemainingCoverageTests(Base):
             build_context(e2.settings())
         self.assertEqual(cm.exception.code, "E-CFG-CURRENCY-UNKNOWN")
 
-        e3 = self.make_env(extra_user='[source.overrides]\ndecimal_separator = "."\nthousands_separators = [","]')
-        prof = e3.cfg / "profiles" / "pt_montepio_v1.toml"
-        prof.write_text(prof.read_text(encoding="utf-8").replace("allow_locale_override = false",
-                                                                 "allow_locale_override = true"), encoding="utf-8")
+        e3 = self.make_env(extra_user='source: {overrides: {decimal_separator: ".", thousands_separators: [","]}}')
+        prof = e3.cfg / "profiles" / "pt_montepio_v1.yaml"
+        edit_config(prof, lambda d: d["profile"].update(allow_locale_override=True))
         self.assertEqual(build_context(e3.settings()).locale.decimal_separator, ".")
 
-        prof.write_text(prof.read_text(encoding="utf-8").replace('decimal_separator    = ","',
-                                                                 'decimal_separator    = "."'), encoding="utf-8")
+        def refused(env, code):
+            with self.assertRaises(BseError) as cm:
+                build_context(env.settings())
+            self.assertEqual(cm.exception.code, code)
+
         e4 = self.make_env()
-        (e4.cfg / "profiles" / "pt_montepio_v1.toml").write_text(prof.read_text(encoding="utf-8"), encoding="utf-8")
-        with self.assertRaises(BseError) as cm:
-            build_context(e4.settings())
-        self.assertEqual(cm.exception.code, "E-CFG-LOCALE-AMBIGUOUS")
-
+        edit_config(e4.cfg / "profiles" / "pt_montepio_v1.yaml",
+                    lambda d: d["locale"].update(decimal_separator="."))
+        refused(e4, "E-CFG-LOCALE-AMBIGUOUS")
         e5 = self.make_env()
-        p5 = e5.cfg / "profiles" / "pt_montepio_v1.toml"
-        p5.write_text(p5.read_text(encoding="utf-8").replace('row_order  = "asc"',
-                                                             'row_order  = "sideways"'), encoding="utf-8")
-        with self.assertRaises(BseError) as cm:
-            build_context(e5.settings())
-        self.assertEqual(cm.exception.code, "E-CFG-PROFILE-MISMATCH")
-
+        edit_config(e5.cfg / "profiles" / "pt_montepio_v1.yaml", lambda d: d["profile"].update(row_order="sideways"))
+        refused(e5, "E-CFG-PROFILE-MISMATCH")
         e6 = self.make_env()
-        r6 = e6.cfg / "regions" / "PT.toml"
-        r6.write_text(r6.read_text(encoding="utf-8").replace('code = "PT"', 'code = "ES"'), encoding="utf-8")
-        with self.assertRaises(BseError) as cm:
-            build_context(e6.settings())
-        self.assertEqual(cm.exception.code, "E-CFG-REGION-UNSUPPORTED")
+        edit_config(e6.cfg / "regions" / "PT.yaml", lambda d: d["region"].update(code="ES"))
+        refused(e6, "E-CFG-REGION-UNSUPPORTED")
 
-    # Verifies extract_header_block, verify_headings, parse_table numeric cells, desc reconcile and E-UNKNOWN.quarantine.
     def test_parsing_header_table_validation_and_errors(self):
         from datetime import date
         from bse.parsing.header_block import extract_header_block

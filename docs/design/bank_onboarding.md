@@ -1,14 +1,14 @@
 # Bank onboarding
 
 ## Workflow
-1. Add the bank's name under `[banks]` in your settings file.
+1. Add the bank's name under `banks.names` in your settings file.
 2. `bse bank onboard "<statement.xlsx>" --bank "<name>" --region XX --currency XXX --profile <id>`. The statement must
    parse completely; then the settings and the account (as keyed hashes) are stored. Nothing is loaded.
 3. Load statements as usual. Optionally `bse bank mapping-import <file> --bank "<name>"` seeds that bank's vendors.
 
 ## Stored (migration 0015)
 - `bank_registry`: bank name hash, region, currency, profile, overrides. Used for every later statement of that bank.
-  A `[banks.source."<name>"]` block that disagrees with it is rejected (`E-BANK-SETTINGS`).
+  A `banks.source."<name>"` block that disagrees with it is rejected (`E-BANK-SETTINGS`).
 - `bank_vendor_map`: description to vendor and category per bank. Order of precedence: this map, keyword rules, shared
   master. Corrections for descriptions seen only at onboarded banks are saved here.
 
@@ -18,7 +18,7 @@ No country is named in the code. A region is a data file in `application/regions
 `debit`/`credit` columns, and `digit_grouping = "indian"`.
 
 ## PII evaluation
-The `[pii]` settings (`action`, `allow_flag_only`, `seed_min_part_len`) are not country specific and need **no change**.
+The `pii` settings (`action`, `allow_flag_only`, `seed_min_part_len`) are not country specific and need **no change**.
 Country differences belong in region packs:
 
 | Region | Redacted by the region pack | Shipped disabled |
