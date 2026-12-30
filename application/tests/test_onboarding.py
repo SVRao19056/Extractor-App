@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import openpyxl
+import yaml
 
 from helpers import Env
 
@@ -11,7 +12,7 @@ from bse import mapping
 from bse.bank import source_hash
 from bse.context import build_context
 from bse.errors import BseError
-from bse.onboarding import effective_settings, onboard
+from bse.onboarding import onboard, settings_for_statement
 from bse.parsing.money import parse_money
 from bse.persistence import open_repository
 from bse.pipeline import run_extract
@@ -72,8 +73,8 @@ class OnboardingTests(unittest.TestCase):
         return run_extract(self.settings, self.context, file, bank=bank, environ=self.env.environ,
                            defer_file_routing=True)
 
-    def onboard(self, bank, details, file):
-        return onboard(self.settings, bank, details, file, environ=self.env.environ)
+    def onboard(self, bank, details, file, label="main"):
+        return onboard(self.settings, bank, details, file, label=label, environ=self.env.environ)
 
     # One statement from each of three banks in three regions is imported, each with its own currency.
     def test_a_statement_from_each_bank_is_imported(self):
@@ -102,7 +103,7 @@ class OnboardingTests(unittest.TestCase):
     # A wrong layout registers nothing; an unregistered bank's account is refused.
     def test_wrong_layout_registers_nothing(self):
         self.assertEqual("REJECTED", self.onboard("Bank IN", IN, "us.xlsx").status)
-        self.assertEqual([(0,)], self.env.sql("SELECT COUNT(*) FROM bank_registry"))
+        self.assertEqual([(0,)], self.env.sql("SELECT COUNT(*) FROM bank_account_profile"))
         self.assertEqual("E-BANK-UNKNOWN", self.extract("pt.xlsx", "Bank PT").code)
 
     # The settings file may not contradict the registration.
@@ -114,7 +115,8 @@ class OnboardingTests(unittest.TestCase):
         source = source_hash(PiiHasher(loaded.hmac_key, loaded.hmac_key_id), "Bank US")
         conflicting = dataclasses.replace(self.settings, bank_sources={"Bank US": IN})
         with self.assertRaises(BseError):
-            effective_settings(conflicting, "Bank US", source, environ=keys)
+            settings_for_statement(conflicting, "Bank US", source, "us.xlsx",
+                                   PiiHasher(loaded.hmac_key, loaded.hmac_key_id), environ=keys)
 
     # Each bank has its own vendor and category mapping, and one bank's report excludes the others.
     def test_mapping_and_report_scope_are_per_bank(self):
@@ -132,6 +134,59 @@ class OnboardingTests(unittest.TestCase):
         with scoped_database(self.env.db, "EUR", source) as (path, left_out, currency):
             self.assertEqual((2, "USD"), (left_out, currency))
             self.assertNotEqual(self.env.db, path)
+
+
+class AccountProfileTests(unittest.TestCase):
+    """One bank with two accounts in different currencies."""
+
+    EUR_ACCOUNT, USD_ACCOUNT = "000111222", "333444555"
+
+    def setUp(self):
+        self.env = Env()
+        self.addCleanup(self.env.cleanup)
+        self.env.migrate()
+        rows = [["11/03/2026", "11/03/2026", "SHOP", "-10.00", "90.00"]]
+        headings = ["Date", "Value Date", "Description", "Amount", "Balance"]
+        statement(self.env.inbox / "usd.xlsx", "USD", self.USD_ACCOUNT, headings, rows)
+        statement(self.env.inbox / "eur.xlsx", "EUR", self.EUR_ACCOUNT, headings, rows)
+        base = self.env.settings()
+        base.security.update(require_enrolled_account=True)
+        self.settings = dataclasses.replace(base, banks=("Bank US",), bank_sources={})
+        self.context = self.env.context(self.settings)
+        eur = dict(US, currency="EUR", profile="us_eur_v1")
+        profile = yaml.safe_load((self.env.cfg / "profiles" / "us_generic_v1.yaml").read_text(encoding="utf-8"))
+        profile["profile"].update(id="us_eur_v1", supported_currencies=["EUR"])
+        (self.env.cfg / "profiles" / "us_eur_v1.yaml").write_text(yaml.safe_dump(profile, sort_keys=False), encoding="utf-8")
+        for label, details, file in (("dollars", US, "usd.xlsx"), ("euros", eur, "eur.xlsx")):
+            result = onboard(self.settings, "Bank US", details, file, label=label, environ=self.env.environ)
+            self.assertEqual("DRY_RUN", result.status, f"{label} {result.code} {result.warnings}")
+
+    def extract(self, file):
+        return run_extract(self.settings, self.context, file, bank="Bank US", environ=self.env.environ,
+                           defer_file_routing=True)
+
+    # Each account's statement is read with its own currency, found by its account number.
+    def test_each_account_has_its_own_currency(self):
+        self.assertEqual("COMPLETED", self.extract("usd.xlsx").status)
+        self.assertEqual("COMPLETED", self.extract("eur.xlsx").status)
+        self.assertEqual({("USD",), ("EUR",)}, set(self.env.sql("SELECT currency_code FROM statement")))
+
+    # A statement in an account's folder loads; another account's statement there is refused.
+    def test_account_folder_must_match(self):
+        folder = self.env.inbox / "Bank US" / "dollars"
+        self.assertTrue(folder.is_dir())
+        (self.env.inbox / "eur.xlsx").rename(folder / "wrong.xlsx")
+        self.assertIn(self.extract("Bank US/dollars/wrong.xlsx").code, ("E-BANK-MISMATCH", "E-CURRENCY-MISMATCH"))
+        (self.env.inbox / "usd.xlsx").rename(folder / "right.xlsx")
+        self.assertEqual("COMPLETED", self.extract("Bank US/dollars/right.xlsx").status)
+
+    # Two accounts cannot share a label.
+    def test_labels_are_unique_within_a_bank(self):
+        statement(self.env.inbox / "third.xlsx", "USD", "777888999",
+                  ["Date", "Value Date", "Description", "Amount", "Balance"],
+                  [["11/03/2026", "11/03/2026", "X", "-1.00", "1.00"]])
+        with self.assertRaises(BseError):
+            onboard(self.settings, "Bank US", US, "third.xlsx", label="dollars", environ=self.env.environ)
 
 
 class RegionDataTests(unittest.TestCase):

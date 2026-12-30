@@ -160,16 +160,18 @@ For chosen dates, add them to the end of the command: `--from 2026-11-24 --to 20
 If the report is named `...-FAILED.xlsx`, do not use it; keep the messages and ask for help.
 
 ## Add another bank
-1. Open your settings (`notepad $HOME\.config\bse\user_settings.yaml`), add a second line under `names:` with the same spacing, such as
-   `- Second Bank`, and save.
-2. Stop the watcher (**Ctrl+C**). Copy one statement from the new bank directly into `bse\inbox`.
-3. Onboard it, changing the file name, bank name and codes:
+Do this for **each account**, including a second account at the same bank.
+
+1. For a new bank, open your settings (`notepad $HOME\.config\bse\user_settings.yaml`), add a line under `names:` with
+   the same spacing, such as `- Second Bank`, and save.
+2. Stop the watcher (**Ctrl+C**). Copy one statement of the account directly into `bse\inbox`.
+3. Onboard it, changing the file name, bank name, account nickname and codes:
    ```
-   ..\bse-venv\Scripts\python.exe scripts/bse_local.py bank onboard statement.xlsx --bank "Second Bank" --region US --currency USD --profile us_generic_v1
+   ..\bse-venv\Scripts\python.exe scripts/bse_local.py bank onboard statement.xlsx --bank "Second Bank" --account savings --region PT --currency EUR --profile pt_montepio_v1
    ```
-   **You should see** `bank onboarded:`.
-4. Move the statement into the folder `bse\inbox\Second Bank\` (create it if needed) and start the watcher.
-5. To report that bank on its own, add `--bank "Second Bank"` to the report command.
+   **You should see** `bank onboarded:` and the folder to use. Use a nickname for `--account`, not the account number.
+4. Move the statement into `bse\inbox\Second Bank\savings\` and start the watcher.
+5. To report one bank or one currency, add `--bank "Second Bank"` or `--currency USD` to the report command.
 
 Layout files are in `application\profiles`. `us_generic_v1` and `in_generic_v1` are samples: if your bank's columns or
 labels differ, onboarding is rejected and you need a layout made for that bank.

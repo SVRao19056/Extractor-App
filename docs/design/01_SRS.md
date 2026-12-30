@@ -303,3 +303,4 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **BNK-R1** A bank is onboarded from a sample statement; its region, currency and layout are stored in the database.
 - **BNK-R2** Each bank has its own description to vendor and category mapping.
 - **BNK-R3** Region differences are configuration (region packs and layout profiles), not code.
+- **BNK-R4** Each bank account has its own profile, including its expected currency, and its own inbox folder.

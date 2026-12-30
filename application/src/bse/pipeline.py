@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import __version__, logs
 from .backup import backup_database
-from .onboarding import effective_settings
+from .onboarding import settings_for_statement
 from .bank import enrol, resolve_bank, source_hash, verify_account
 from .audit import AuditLogger, current_actor
 from .context import SourceContext, build_context
@@ -128,8 +128,9 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
     bank_name = resolve_bank(settings.banks, bank)             # E-CFG-BANK before anything is read
     source = source_hash(hasher, bank_name)
-    if not onboarding:                                         # this bank may have its own region and layout
-        own = effective_settings(settings, bank_name, source, environ)
+    expected_account = None
+    if not onboarding:                                         # each account may have its own currency and layout
+        own, expected_account = settings_for_statement(settings, bank_name, source, file_arg, hasher, environ)
         if own.source != settings.source:
             settings, ctx = own, build_context(own)
     dry_run = dry_run or enrol_account                         # registering an account loads nothing
@@ -202,6 +203,8 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             if not holder or not account:
                 raise BseError("E-LAYOUT-MISSING-LABEL", "holder name or account number is empty")
             account_hash = hasher.hash_field("account_number", account)
+            if expected_account and account_hash != expected_account:
+                raise BseError("E-BANK-MISMATCH", "this is not the account whose folder the file is in")
             holder_hash = hasher.hash_field("holder_name", holder)
             scanner.add_seed_name(holder)
             scanner.add_seed_account(account)

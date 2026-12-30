@@ -215,6 +215,7 @@ No PII or raw statement values are recorded here.
 | 208 | 2026-12-28 | Claude | File changed | Migration 0015, onboarding, region packs, parsing options, bank mappings, per-bank reports, tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-070 |
 | 209 | 2026-12-29 | User | Prompt received | Change configuration files to YAML; per bank-account profiles with their own currency (stages 1 and 2 of the approved plan). | P-071 |
 | 210 | 2026-12-29 | Claude | File changed | Stage 1: YAML configuration with a restricted safe loader, `settings convert`, PyYAML locked. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
+| 211 | 2026-12-29 | Claude | File changed | Stage 2: per-account profiles (migration 0016), account folders, `report generate --currency`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.

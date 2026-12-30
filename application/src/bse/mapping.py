@@ -181,7 +181,7 @@ def _onboarded_sources(repo, key: str) -> list[str]:
     """The banks a description's transactions belong to, only if every one of them is onboarded."""
     if not _has_bank_map(repo):
         return []
-    onboarded = {r[0] for r in repo._execute("SELECT source FROM bank_registry")}
+    onboarded = {r[0] for r in repo._execute("SELECT DISTINCT source FROM bank_account_profile")}
     found = {s for d, s in repo._execute("SELECT description,source FROM statement_transaction")
              if match_key(d) == key}
     return sorted(found) if found and found <= onboarded else []

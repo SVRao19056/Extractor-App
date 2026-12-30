@@ -1,16 +1,28 @@
 # Bank onboarding
 
+## Structure
+```
+bank
+  └ account   (label, region, currency, layout profile)
+        └ statements
+```
 ## Workflow
 1. Add the bank's name under `banks.names` in your settings file.
-2. `bse bank onboard "<statement.xlsx>" --bank "<name>" --region XX --currency XXX --profile <id>`. The statement must
-   parse completely; then the settings and the account (as keyed hashes) are stored. Nothing is loaded.
-3. Load statements as usual. Optionally `bse bank mapping-import <file> --bank "<name>"` seeds that bank's vendors.
+2. For **each account**: `bse bank onboard "<statement.xlsx>" --bank "<name>" --account <label> --region XX
+   --currency XXX --profile <id>`. The statement must parse completely; then the profile and the account number (as a
+   keyed hash) are stored, and `<inbox>/<name>/<label>/` is created. Nothing is loaded.
+3. Drop later statements into the account's folder. A file there must show that account's number
+   (`E-BANK-MISMATCH` otherwise). A file directly in the bank's folder is matched by its account number.
+4. Optionally `bse bank mapping-import <file> --bank "<name>"` seeds that bank's vendors.
 
-## Stored (migration 0015)
-- `bank_registry`: bank name hash, region, currency, profile, overrides. Used for every later statement of that bank.
-  A `banks.source."<name>"` block that disagrees with it is rejected (`E-BANK-SETTINGS`).
+## Stored (migrations 0015, 0016)
+- `bank_account_profile`: bank hash, account hash, label, region, currency, profile, overrides. The currency a
+  statement must show is its account's. A `banks.source."<name>"` block naming another region is rejected
+  (`E-BANK-SETTINGS`).
 - `bank_vendor_map`: description to vendor and category per bank. Order of precedence: this map, keyword rules, shared
-  master. Corrections for descriptions seen only at onboarded banks are saved here.
+  master.
+
+The label is stored as you type it: use a nickname such as `savings`, never an account number.
 
 ## Region independence
 No country is named in the code. A region is a data file in `application/regions` (PII rules), a layout is a file in
@@ -33,5 +45,5 @@ Gaps to review with real statements: names inside descriptions (add them to the 
 ## Limits
 - `us_generic_v1` and `in_generic_v1` are **sample layouts**, tested only with made-up statements. Each real bank needs
   its own profile. Only `.xlsx`/`.xls` statements are read, not CSV or PDF.
-- Amounts are not converted. A report covers one currency (`--bank` chooses a bank); budget comparisons are only
+- Amounts are not converted. A report covers one currency (`--bank` and `--currency` choose); budget comparisons are only
   meaningful in the budget's currency.

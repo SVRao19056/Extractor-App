@@ -101,6 +101,11 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
     while True:
         present: set[Path] = set()
         try:
+            # each account of a bank has its own folder below the bank's
+            for folder, name in list(folders.items()):
+                if folder.parent == inbox and folder.is_dir():
+                    folders.update({sub: name for sub in folder.iterdir()
+                                    if sub.is_dir() and not sub.is_symlink()})
             entries = [p for folder in (inbox, *updates, *folders) if not folder.is_symlink()
                        for p in folder.iterdir()]
         except OSError:
@@ -138,7 +143,12 @@ def watch_inbox(settings: Settings, ctx: SourceContext, *, environ=None, poll_se
                 if chosen is None:
                     declined[path] = current
                 continue
-            result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=chosen)
+            try:
+                result = run_extract(settings, ctx, str(path), defer_file_routing=True, environ=environ, bank=chosen)
+            except BseError as exc:  # for example settings that contradict the registration
+                print(f"status=REJECTED code={exc.code} file={path.name}")
+                declined[path] = current
+                continue
             print(result.summary())
             _route(path, result, processed, errors, duplicate)
 
