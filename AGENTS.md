@@ -26,6 +26,19 @@ For every application change in this repository:
   ```
 
   Do not report a task complete if any `ResourceWarning` or unclosed handle appears.
+## Memory Safety & Quality Gates
+
+All middleware and backend code is verified against automated static and runtime memory-safety checks across **Linux, macOS, and Windows**:
+
+* **Cross-Platform Leak Regression:** [`application/tests/test_middleware_memory.py`](application/tests/test_middleware_memory.py) enforces `tracemalloc` heap-growth ceilings across repeated request cycles.
+* **Static Leak Prevention:** `python scripts/bse_local.py lint` blocks unclosed files (`SIM115`), mutable defaults (`B006`), method-level `lru_cache` leaks (`B019`), global state mutations (`PLW0603`), and unsafe `async` patterns (`ASYNC`).
+* **Automated CI Matrix:** [`.github/workflows/memory-quality-gate.yml`](.github/workflows/memory-quality-gate.yml) runs all quality gates across Ubuntu, macOS, and Windows on every PR and branch push, uploading `tracemalloc` and `memray` flamegraph artifacts on failure.
+
+For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)**.
+
+## Security notes
+- Hashing and dependency rules: [docs/security_policy.md](docs/security_policy.md).
+- Memory safety rules, leak regression tests, and CI quality gates: [docs/memory_safety.md](docs/memory_safety.md).
 
 ## Commit messages
 
