@@ -31,6 +31,17 @@ Current budgeting/reporting additions include persisted major/minor categories, 
 | `docs/prompts/`, `docs/audit_trail/` | Every request word for word; dated log of work and decisions | Maintained |
 | `scripts/` | Local developer scripts | See below |
 
+## Memory Safety & Quality Gates
+
+All middleware and backend code is verified against automated static and runtime memory-safety checks across **Linux, macOS, and Windows**:
+
+* **Cross-Platform Leak Regression:** [`application/tests/test_middleware_memory.py`](application/tests/test_middleware_memory.py) enforces `tracemalloc` heap-growth ceilings across repeated request cycles.
+* **Static Leak Prevention:** `python scripts/bse_local.py lint` blocks unclosed files (`SIM115`), mutable defaults (`B006`), method-level `lru_cache` leaks (`B019`), global state mutations (`PLW0603`), and unsafe `async` patterns (`ASYNC`).
+* **Automated CI Matrix:** [`.github/workflows/memory-quality-gate.yml`](.github/workflows/memory-quality-gate.yml) runs all quality gates across Ubuntu, macOS, and Windows on every PR and branch push, uploading `tracemalloc` and `memray` flamegraph artifacts on failure.
+
+For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)** (and the documentation index in **[`docs/README.md`](docs/README.md)**).
+
+
 ## Local developer testing
 
 Needs Python 3.11 or newer. The scripts work on macOS, Linux and Windows (`python scripts/devtool.py ...`).
