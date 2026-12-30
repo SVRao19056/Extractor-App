@@ -25,14 +25,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
-          cache-dependency-glob: "pyproject.toml"
+          cache-dependency-glob: "application/pyproject.toml"
 
       - name: Install dependencies
-        run: uv pip install --system -e ".[dev]"
+        run: uv pip install --system -e "./application[dev]"
 
-      # Blocking: Strictly catches memory-leak anti-patterns (unclosed files SIM115, mutable defaults B006)
+      # Blocking: Strictly catches memory-leak anti-patterns (unclosed files, mutable defaults, method lru_cache, global state, async leaks)
       - name: Run Ruff memory-safety rules (blocking)
-        run: ruff check --select SIM115,B006,ASYNC .
+        run: ruff check --select SIM115,B006,B019,PLW0603,ASYNC .
 
       # Informational: Reports full lint & docstring debt without blocking PRs while legacy code is cleaned up
       - name: Run full Ruff & Interrogate audit (non-blocking)
