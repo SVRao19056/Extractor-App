@@ -210,12 +210,13 @@ No PII or raw statement values are recorded here.
 | 203 | 2026-12-28 | User | Prompt received | Revise the user manual with clear step-by-step instructions. | P-069 |
 | 204 | 2026-12-28 | Claude | File changed | Rewrote `docs/README.md` as numbered steps with expected output and troubleshooting; steps walked through on a clean Linux setup. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-069 |
 | 205 | 2026-12-28 | User | File Changed | branch `chore/enforce-resource-lifecycle-and-test-gates` . Added AGENTS.md resource lifecycle policies and enforce ResourceWarning failures in devtool/test checks | Developer / AI Assistant |
-| 206 | 2026-12-28 | User | Prompt received | Bank onboarding persisted in the database, per-bank mappings, PII evaluation for other regions, a statement imported per bank. | P-070 |
-| 207 | 2026-12-28 | Claude | Decision | Region differences kept in data files; `[pii]` settings unchanged. US and IN layouts are samples tested with synthetic data. | P-070 |
-| 208 | 2026-12-28 | Claude | File changed | Migration 0015, onboarding, region packs, parsing options, bank mappings, per-bank reports, tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-070 |
-| 209 | 2026-12-29 | User | Prompt received | Change configuration files to YAML; per bank-account profiles with their own currency (stages 1 and 2 of the approved plan). | P-071 |
-| 210 | 2026-12-29 | Claude | File changed | Stage 1: YAML configuration with a restricted safe loader, `settings convert`, PyYAML locked. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
-| 211 | 2026-12-29 | Claude | File changed | Stage 2: per-account profiles (migration 0016), account folders, `report generate --currency`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
+| 206 | 2026-12-30 | Gemini | Governance & IAM dependency prep | Appended LedgerAegis domain/cryptographic standards to AGENTS.md and added aegis-pqc-iam>=0.1.0 to application/pyproject.toml for IAM integration. | IAM-001 |
+| 207 | 2026-12-28 | User | Prompt received | Bank onboarding persisted in the database, per-bank mappings, PII evaluation for other regions, a statement imported per bank. | P-070 |
+| 208 | 2026-12-28 | Claude | Decision | Region differences kept in data files; `[pii]` settings unchanged. US and IN layouts are samples tested with synthetic data. | P-070 |
+| 209 | 2026-12-28 | Claude | File changed | Migration 0015, onboarding, region packs, parsing options, bank mappings, per-bank reports, tests. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-070 |
+| 210 | 2026-12-29 | User | Prompt received | Change configuration files to YAML; per bank-account profiles with their own currency (stages 1 and 2 of the approved plan). | P-071 |
+| 211 | 2026-12-29 | Claude | File changed | Stage 1: YAML configuration with a restricted safe loader, `settings convert`, PyYAML locked. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
+| 212 | 2026-12-29 | Claude | File changed | Stage 2: per-account profiles (migration 0016), account folders, `report generate --currency`. Platform: claude.ai chat, Linux sandbox. Model: Claude Sonnet 5.6 (`claude-sonnet-5-6`). | P-071 |
 
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
