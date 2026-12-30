@@ -20,3 +20,8 @@ __pycache__/
 .coverage.*
 *.code-workspace
 bse_update/
+
+# Memory leak diagnostics & profiler artifacts
+memory-diagnostics/
+*.memray
+memray-*.html

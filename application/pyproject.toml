@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Bank statement Extract agent: xlsx to database, keyed-hash PII, config-driven PII scan"
 requires-python = ">=3.11"
 # Runtime dependencies are pinned with hashes in requirements.lock (see docs/security_policy.md)
-dependencies = ["openpyxl", "defusedxml", "argon2-cffi", "cryptography", "aegis-pqc-iam"]
+dependencies = ["openpyxl", "defusedxml", "argon2-cffi", "cryptography", "aegis-pqc-iam", "httpx"]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]"]
@@ -16,13 +16,18 @@ dev = [
   "interrogate>=1.7.0",
   "pdoc>=15.0.0",
   "ruff>=0.8.0",
+  "pytest-asyncio>=0.24.0",
+    "objgraph>=3.6.0",
+    "scalene>=1.5.45",
+    "memray>=1.14.0; sys_platform != 'win32'",
+    "pytest-memray>=1.7.0; sys_platform != 'win32'",
 ]
 
 [project.scripts]
 bse = "bse.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["application/src"]
 
 [tool.coverage.run]
 source = ["bse.identity"]
@@ -51,8 +56,16 @@ indent-style = "space"
 line-ending = "auto"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "W"]
+select = ["E", "F","B", "I", "W" ,"SIM", "PL", "ASYNC"]
 ignore = ["E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = [
+    "limit_memory: enforce memory ceiling via pytest-memray on Linux/macOS",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "application/src/bse/identity/*.py" = []
+
+

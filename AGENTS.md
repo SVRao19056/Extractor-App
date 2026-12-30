@@ -128,3 +128,5 @@ Do not report a task complete if any `ResourceWarning` or unclosed handle appear
   ruff check --select D application/src/bse/identity
   ```
 
+## Self-Documenting Test Files: 
+Every test file, fixture, and test function must include concise # comments describing the scenario being tested, the expected memory ceiling, and the leak vector being guarded against.
