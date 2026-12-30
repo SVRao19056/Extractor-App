@@ -34,3 +34,9 @@ lock file. `.github/workflows/tests.yml` runs it on every pull request. To block
 the `tests` check in a branch protection rule or ruleset for `main`.
 
 The scan reads source code; it cannot detect an algorithm chosen at run time, so review remains necessary.
+
+### SEC-DOC-01: Mandatory NDOC Provenance & Boundary Documentation
+- All security-critical, cryptographic, and identity modules (`bse/identity/*`, `bse/privacy/*`, `bse/persistence/*`) must declare explicit module and symbol boundaries (`File`, `Module`, `Purpose`, `Inputs`, `Outputs`) so security reviewers and static analysis tools can audit data flow and trust boundaries without inspecting implementation internals.
+- Docstrings must never embed live credentials, SSWS tokens, private keys, or unredacted personal data.
+- Pull requests modifying `application/src/` must pass `interrogate` (>= 95% docstring coverage) and `ruff` docstring lint rules (`D100`, `D101`, `D102`, `D103`).
+

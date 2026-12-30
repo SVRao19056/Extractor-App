@@ -1,16 +1,26 @@
 import os
 import sys
-import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from bse.identity.audit import IdentityAuditLogger
-from bse.identity.crypto import (PasswordHasher, decrypt_text, encrypt_text, keyed_hash,
-                                 totp_code, totp_verify)
+from bse.identity.crypto import (
+    PasswordHasher,
+    decrypt_text,
+    encrypt_text,
+    keyed_hash,
+    totp_code,
+    totp_verify,
+)
 from bse.identity.errors import CodedIdentityError, RetryPolicy, retry_recoverable
-from bse.identity.service import (IdentityError, IdentityPolicy, IdentityService,
-                                  ReauthenticationRequired, SensitiveOperation)
+from bse.identity.service import (
+    IdentityError,
+    IdentityPolicy,
+    IdentityService,
+    ReauthenticationRequired,
+    SensitiveOperation,
+)
 
 
 class StaticGeo:

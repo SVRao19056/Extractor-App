@@ -3,8 +3,8 @@ import os
 import sys
 import threading
 import unittest
-from urllib.parse import urlencode
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 

@@ -1,14 +1,18 @@
+import io
 import os
 import sys
-import unittest
-import io
 import tempfile
+import unittest
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from decimal import Decimal
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
+
+import base64
+
+from helpers import HOLDER, PROJECT, key
 
 from bse.context import LocaleRules
 from bse.errors import BseError
@@ -16,12 +20,16 @@ from bse.parsing.dates import parse_date, parse_period
 from bse.parsing.money import parse_money
 from bse.privacy import checksums
 from bse.privacy.hasher import PiiHasher
-from bse.privacy.rules import (PRIORITY, ChecksumRule, RegexRule, WordListRule, builtin_rules, fold,
-                               region_rules)
+from bse.privacy.rules import (
+    PRIORITY,
+    RegexRule,
+    WordListRule,
+    builtin_rules,
+    fold,
+    region_rules,
+)
 from bse.privacy.scanner import PiiScanner
 from bse.settings import read_toml
-from helpers import HOLDER, PROJECT, key
-import base64
 
 PT = LocaleRules("pt-PT", ",", (".", " ", "\u00a0", "\u202f"), ("leading_minus",),
                  ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"), True, "Europe/Lisbon")
@@ -87,7 +95,7 @@ class MoneyTests(unittest.TestCase):  # T-03, AC-03, AC-09
 class DateTests(unittest.TestCase):
     # Verifies parse_date handles locale strings and midnight datetimes while rejecting non-zero times and bad dates.
     def test_dates(self):
-        from datetime import datetime, date
+        from datetime import date, datetime
         self.assertEqual(parse_date("2026-11-15", PT), date(2026, 11, 15))
         self.assertEqual(parse_date("15-11-2026", PT), date(2026, 11, 15))
         self.assertEqual(parse_date(datetime(2026, 11, 15), PT), date(2026, 11, 15))
@@ -98,6 +106,7 @@ class DateTests(unittest.TestCase):
     # Verifies parse_date passthrough/type errors, parse_local_datetime parsing/errors and parse_period validation.
     def test_period(self):
         from datetime import date
+
         from bse.parsing.dates import parse_local_datetime
         rx = r"De\s+(\d{4}-\d{2}-\d{2})\s+a\s+(\d{4}-\d{2}-\d{2})"
         self.assertEqual(parse_date(date(2026, 11, 15), PT), date(2026, 11, 15))
@@ -159,7 +168,8 @@ class HasherTests(unittest.TestCase):  # T-02 groundwork, SEC-01
 
     # Verifies hash_field matches a hand-computed HMAC-SHA256 known vector.
     def test_hmac_known_vector(self):
-        import hmac, hashlib
+        import hashlib
+        import hmac
         k = b"k" * 32
         h = PiiHasher(k, "kk")
         want = hmac.new(k, b"holder_name\x1fabc", hashlib.sha256).hexdigest()
@@ -294,6 +304,7 @@ class ScannerTests(unittest.TestCase):  # T-06, T-07, AC-06, AC-07
     # Verifies empty input/word list, invalid region/user rules, >100 regex limit and regex timeout/slow probes.
     def test_rules_and_scanner_edge_cases(self):
         import subprocess
+
         from bse.privacy.rules import _probe_regexes, user_rules
         self.assertEqual(PiiScanner([], self.hasher).scan("").text, "")
         empty_wl = WordListRule("USR-EMPTY", "CUSTOM", "user", "flag", PRIORITY["user_word"], ["  "])
@@ -428,8 +439,9 @@ class CliTests(unittest.TestCase):
 
     # Verifies cmd_keys_init dev/force/prod guards and cli.main dispatch and exception mapping.
     def test_keys_init_and_main_dispatch(self):
-        import bse.cli as cli
         import tempfile
+
+        import bse.cli as cli
         with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"BSE_KEY_DIR": td}, clear=False):
             args = SimpleNamespace(env="dev", force=False)
             self.assertEqual(cli.cmd_keys_init(args), 0)
@@ -500,9 +512,10 @@ class CliTests(unittest.TestCase):
 
     # Verifies remaining CLI commands and error paths: extract, watch, settings, migrate, backfill, report, mapping, exclude and budget.
     def test_cli_additional_commands_and_error_paths(self):
-        import bse.cli as cli
-        from pathlib import Path
+
         from helpers import Env
+
+        import bse.cli as cli
 
         env = Env()
         self.addCleanup(env.cleanup)
