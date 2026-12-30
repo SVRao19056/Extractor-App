@@ -92,4 +92,28 @@ Before concluding any task, you MUST run the full verification suite with resour
 `python3 -X tracemalloc -W error scripts/devtool.py check`
 Do not report a task complete if any `ResourceWarning` or unclosed handle appears in stdout/stderr.
 
+---
+## LedgerAegis (ledger-aegis-etl) Domain & Cryptographic Standards
 
+### 1. Audited Libraries & Dependency Policy
+- Strictly use audited production dependencies declared in pyproject.toml: openpyxl, defusedxml, argon2-cffi, cryptography, psycopg (PostgreSQL), and aegis-pqc-iam>=0.1.0.
+- Never introduce unpinned transitive packages or parse untrusted XML without defusedxml.
+
+### 2. Untrusted Spreadsheet (.xlsx) Ingestion Hardening
+- XXE & Entity Expansion Defense: Always sanitize XML payloads via defusedxml before or alongside openpyxl parsing; never parse untrusted .xlsx files with standard-library xml.etree.ElementTree.
+- Stream & Handle Closure: Open workbooks in read_only=True mode where feasible and always close workbook handles deterministically inside a try...finally: wb.close() block.
+- Unicode Boundary Canonicalization: Normalize extracted cell strings with Unicode NFKC and strip invisible/control characters before PII scanning or database insertion.
+
+### 3. Keyed-Hash PII & Config-Driven PII Scanner
+- Deterministic Keyed Hashing (HMAC-SHA384): Anonymize PII fields (account numbers, IBANs, SSNs/tax IDs, full names, phone numbers, emails) using domain-separated HMAC-SHA384 (cryptography.hazmat.primitives.hmac.HMAC) keyed with a 32-byte secret pepper loaded strictly from environment/vault—never use unsalted SHA-256 or MD5.
+- Config-Driven Scanner Rules: Load PII column names, regex patterns, and action policies (HASH, REDACT, DROP, PASS) from declarative configuration files (YAML, TOML, or JSON) validated at startup; fail closed if a configured PII rule is malformed or missing a secret key.
+- Zero-PII Logs & Audit Trails: Never write raw PII cell values, account numbers, or secret peppers into application logs, exception tracebacks, or docs/audit_trail/audit_log.md.
+
+### 4. Automated Static, Security & Coverage Gates
+- Every pull request must pass all quality gates with >= 95% line and branch coverage ([tool.coverage.report] fail_under = 95) and zero runtime warnings:
+  ruff check .
+  ruff format --check .
+  mypy src tests
+  bandit -c pyproject.toml -r src
+  pip-audit --skip-editable
+  python -X tracemalloc -W error -m pytest --cov=ledger_aegis_etl --cov-branch --cov-report=term-missing
