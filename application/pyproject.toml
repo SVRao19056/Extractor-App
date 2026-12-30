@@ -27,7 +27,7 @@ dev = [
 bse = "bse.cli:main"
 
 [tool.setuptools.packages.find]
-where = ["application/src"]
+where = ["src"]
 
 [tool.coverage.run]
 source = ["bse.identity"]
