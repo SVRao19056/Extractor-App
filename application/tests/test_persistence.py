@@ -1,12 +1,12 @@
 import os
-import sys
-import unittest
-import types
 import sqlite3
+import sys
 import tempfile
+import types
+import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
-from datetime import date
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 

@@ -4,7 +4,6 @@ import re
 from datetime import date
 from pathlib import Path
 
-
 MONTH_SUFFIX = re.compile(r"^[A-Za-z]{3}(?:-\d{2}(?:_\d{2})?)?\.xlsx$", re.IGNORECASE)
 
 

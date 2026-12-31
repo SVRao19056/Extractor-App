@@ -1,11 +1,45 @@
-"""Identity, MFA, profile-risk, and security-session services."""
+"""
+File: __init__.py
+Module: bse.identity
+Purpose: Public package exports for bse identity services, cryptography, error catalog,
+         and the aegis_pqc_iam Okta adapter bridge.
+Inputs: None.
+Outputs: Re-exported public symbols listed in __all__.
+"""
 
 from .crypto import PasswordHasher, decrypt_text, encrypt_text, keyed_hash, totp_code
-from .errors import CodedIdentityError, ERROR_CATALOG, RetryPolicy, retry_recoverable
-from .service import (IdentityPolicy, IdentityService, ProfileInference, SensitiveOperation,
-                      ReauthenticationRequired)
+from .errors import (
+    CodedIdentityError,
+    ERROR_CATALOG,
+    RetryPolicy,
+    map_aegis_error,
+    retry_recoverable,
+)
+from .okta_bridge import AegisOktaBridge, OktaBridgeConfig
+from .service import (
+    IdentityPolicy,
+    IdentityService,
+    ProfileInference,
+    ReauthenticationRequired,
+    SensitiveOperation,
+)
 
-__all__ = ("PasswordHasher", "decrypt_text", "encrypt_text", "keyed_hash", "totp_code",
-           "CodedIdentityError", "ERROR_CATALOG", "RetryPolicy", "retry_recoverable",
-           "IdentityPolicy", "IdentityService", "ProfileInference", "SensitiveOperation",
-           "ReauthenticationRequired")
+__all__ = (
+    "PasswordHasher",
+    "decrypt_text",
+    "encrypt_text",
+    "keyed_hash",
+    "totp_code",
+    "CodedIdentityError",
+    "ERROR_CATALOG",
+    "RetryPolicy",
+    "map_aegis_error",
+    "retry_recoverable",
+    "AegisOktaBridge",
+    "OktaBridgeConfig",
+    "IdentityPolicy",
+    "IdentityService",
+    "ProfileInference",
+    "SensitiveOperation",
+    "ReauthenticationRequired",
+)

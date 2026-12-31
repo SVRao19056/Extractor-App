@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import __version__, logs
+from .audit import AuditLogger, current_actor
 from .backup import backup_database
 from .onboarding import settings_for_statement
 from .bank import enrol, resolve_bank, source_hash, verify_account
-from .audit import AuditLogger, current_actor
 from .context import SourceContext, build_context
 from .errors import BseError
 from .parsing.dates import parse_local_datetime, parse_period

@@ -82,5 +82,31 @@ class SecurityPolicyTests(unittest.TestCase):
             self.assertIsNotNone(found, f"{name} is not locked with a hash")
 
 
+import unittest
+from pathlib import Path
+
+
+class IdentityNdocPolicyTests(unittest.TestCase):
+    """Enforces SEC-DOC-01 NDOC module header tags across bse.identity."""
+
+    REQUIRED_TAGS = ("File:", "Module:", "Purpose:", "Inputs:", "Outputs:")
+
+    def test_identity_modules_declare_ndoc_headers(self) -> None:
+        identity_dir = Path(__file__).resolve().parents[1] / "src" / "bse" / "identity"
+        py_files = sorted(identity_dir.glob("*.py"))
+        self.assertTrue(py_files, f"No Python modules found under {identity_dir}")
+
+        for path in py_files:
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(path))
+            docstring = ast.get_docstring(tree, clean=False) or ""
+            for tag in self.REQUIRED_TAGS:
+                self.assertIn(
+                    tag,
+                    docstring,
+                    f"{path.name} module docstring is missing required NDOC tag {tag!r}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

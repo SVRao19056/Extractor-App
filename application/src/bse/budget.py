@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import math
 
-from .categories import insert, major_categories, rollup, tree
+from .categories import insert, major_categories, tree
 from .errors import BseError
 from .mapping import _open, _transaction, match_key
 
@@ -288,3 +288,20 @@ def sharing_rows(repo, plan: str | None = None) -> list[tuple[str, str, float, f
     multiplier = _multipliers(repo, tree(repo))
     return [(category, description, monthly, multiplier(category, major, description))
             for category, description, monthly, major in _lines(repo, plan)]
+
+def rollup(repo):
+    """Map any category or subcategory name to its root major category name."""
+    nodes = tree(repo)
+    by_id = {node["id"]: node for node in nodes}
+    by_key = {node["key"]: node for node in nodes}
+
+    def major_of(category: str | None) -> str | None:
+        node = by_key.get(match_key(category or ""))
+        while node and node.get("parent_id"):
+            parent = by_id.get(node["parent_id"])
+            if not parent:
+                break
+            node = parent
+        return node["name"] if node else None
+
+    return major_of

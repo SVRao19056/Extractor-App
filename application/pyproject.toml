@@ -12,6 +12,11 @@ dependencies = ["openpyxl", "defusedxml", "argon2-cffi", "cryptography", "aegis-
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]"]
+dev = [
+  "interrogate>=1.7.0",
+  "pdoc>=15.0.0",
+  "ruff>=0.8.0",
+]
 
 [project.scripts]
 bse = "bse.cli:main"
@@ -26,3 +31,28 @@ branch = true
 [tool.coverage.report]
 fail_under = 95
 show_missing = true
+
+[tool.interrogate]
+ignore-init-method = false
+ignore-init-module = false
+ignore-magic = true
+ignore-private = true
+ignore-semiprivate = true
+fail-under = 95
+verbose = 1
+color = false
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"application/src/bse/identity/*.py" = []

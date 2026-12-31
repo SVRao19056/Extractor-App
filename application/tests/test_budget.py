@@ -1,7 +1,6 @@
 import unittest
 
 import openpyxl
-
 from helpers import Env
 
 from bse import budget, categories, summary

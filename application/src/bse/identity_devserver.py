@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import os
 import secrets
-import sys
+from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from html import escape
 from urllib.parse import parse_qs
 
 from bse.identity.crypto import totp_code
-from bse.identity.service import IdentityPolicy, IdentityService, ProfileInference, ReauthenticationRequired
+from bse.identity.service import (
+    IdentityPolicy,
+    IdentityService,
+    ProfileInference,
+    ReauthenticationRequired,
+)
 
 
 class DevelopmentGeoProvider:
