@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 
 from ..errors import BseError
-from .base import Repository
+from .base import Repository, validate_sql_identifier, validate_sql_identifiers
 
 
 class SqliteRepository(Repository):
@@ -92,7 +92,9 @@ class SqliteRepository(Repository):
 
     def _ignore_insert(self, table: str, cols) -> str:
         """Build a SQLite `INSERT OR IGNORE` statement for the given table and columns."""
-        return f"INSERT OR IGNORE INTO {table} ({','.join(cols)}) VALUES ({','.join(['?'] * len(cols))})"
+        safe_table = validate_sql_identifier(table)
+        safe_cols = validate_sql_identifiers(cols)
+        return f"INSERT OR IGNORE INTO {safe_table} ({','.join(safe_cols)}) VALUES ({','.join(['?'] * len(safe_cols))})"
 
     def begin(self) -> None:
         """Start an immediate write transaction."""

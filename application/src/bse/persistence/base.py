@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,21 @@ TXN_COLS = ("statement_id", "row_no", "movement_date", "value_date", "descriptio
 FINDING_COLS = ("statement_id", "transaction_id", "field_name", "rule_id", "rule_source", "category",
                 "span_start", "span_end", "action", "token")
 AUDIT_COLS = ("event_ts", "run_id", "actor", "event_type", "detail_json", "prev_hash", "event_hash")
+
+
+_SQL_IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def validate_sql_identifier(identifier: str) -> str:
+    """Ensure a dynamic SQL table or column identifier matches strict snake_case rules."""
+    if not isinstance(identifier, str) or not _SQL_IDENT.match(identifier):
+        raise BseError("E-DB-WRITE", "invalid SQL identifier")
+    return identifier
+
+
+def validate_sql_identifiers(identifiers) -> tuple[str, ...]:
+    """Validate an iterable of SQL identifiers and return them as a tuple."""
+    return tuple(validate_sql_identifier(ident) for ident in identifiers)
 
 
 def utc_now() -> str:
@@ -95,14 +111,17 @@ class Repository(ABC):
 
     # -- shared statements -----------------------------------------------------------------
     def _insert(self, table: str, cols: tuple, data: dict) -> None:
-        marks = ",".join([self.ph] * len(cols))
-        self._execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({marks})", tuple(data.get(c) for c in cols))
+        safe_table = validate_sql_identifier(table)
+        safe_cols = validate_sql_identifiers(cols)
+        marks = ",".join([self.ph] * len(safe_cols))
+        self._execute(f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({marks})",
+                      tuple(data.get(c) for c in safe_cols))
 
     def insert_run(self, run: dict) -> None:
         self._insert("extract_run", RUN_COLS, run)
 
     def update_run(self, run_id: str, **fields) -> None:
-        cols = [c for c in fields if c in RUN_UPDATABLE]
+        cols = [validate_sql_identifier(c) for c in fields if c in RUN_UPDATABLE]
         if not cols:
             return
         sets = ",".join(f"{c}={self.ph}" for c in cols)
@@ -146,9 +165,10 @@ class Repository(ABC):
         self._insert("statement", STATEMENT_COLS, data)
 
     def insert_transaction(self, data: dict) -> int:
-        marks = ",".join([self.ph] * len(TXN_COLS))
-        return self._insert_id(f"INSERT INTO statement_transaction ({','.join(TXN_COLS)}) VALUES ({marks})",
-                               tuple(data.get(c) for c in TXN_COLS), "transaction_id")
+        safe_cols = validate_sql_identifiers(TXN_COLS)
+        marks = ",".join([self.ph] * len(safe_cols))
+        return self._insert_id(f"INSERT INTO statement_transaction ({','.join(safe_cols)}) VALUES ({marks})",
+                               tuple(data.get(c) for c in safe_cols), "transaction_id")
 
     def insert_finding(self, data: dict) -> None:
         self._insert("pii_finding", FINDING_COLS, data)

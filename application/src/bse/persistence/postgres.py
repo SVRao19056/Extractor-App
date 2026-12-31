@@ -9,7 +9,7 @@ import os
 from datetime import date
 
 from ..errors import BseError
-from .base import Repository
+from .base import Repository, validate_sql_identifier, validate_sql_identifiers
 
 _DATE_COLS = {"period_from", "period_to", "movement_date", "value_date"}
 
@@ -55,15 +55,18 @@ class PostgresRepository(Repository):
             raise BseError("E-DB-WRITE", type(exc).__name__) from None
 
     def _insert(self, table, cols, data):
-        marks = ",".join([self.ph] * len(cols))
-        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS and data.get(c) else data.get(c) for c in cols)
-        self._execute(f"INSERT INTO {table} ({','.join(cols)}) VALUES ({marks})", vals)
+        safe_table = validate_sql_identifier(table)
+        safe_cols = validate_sql_identifiers(cols)
+        marks = ",".join([self.ph] * len(safe_cols))
+        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS and data.get(c) else data.get(c) for c in safe_cols)
+        self._execute(f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({marks})", vals)
 
     def insert_transaction(self, data):
         from .base import TXN_COLS
-        marks = ",".join([self.ph] * len(TXN_COLS))
-        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS else data.get(c) for c in TXN_COLS)
-        rows = self._execute(f"INSERT INTO statement_transaction ({','.join(TXN_COLS)}) VALUES ({marks}) "
+        safe_cols = validate_sql_identifiers(TXN_COLS)
+        marks = ",".join([self.ph] * len(safe_cols))
+        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS else data.get(c) for c in safe_cols)
+        rows = self._execute(f"INSERT INTO statement_transaction ({','.join(safe_cols)}) VALUES ({marks}) "
                              "RETURNING transaction_id", vals)
         return rows[0][0]
 
@@ -85,7 +88,9 @@ class PostgresRepository(Repository):
             raise BseError("E-DB-SCHEMA", f"migration failed ({type(exc).__name__})") from None
 
     def _ignore_insert(self, table, cols):
-        return (f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join(['%s'] * len(cols))}) "
+        safe_table = validate_sql_identifier(table)
+        safe_cols = validate_sql_identifiers(cols)
+        return (f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({','.join(['%s'] * len(safe_cols))}) "
                 "ON CONFLICT DO NOTHING")
 
     def begin(self):
