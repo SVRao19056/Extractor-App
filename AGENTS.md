@@ -143,3 +143,10 @@ Do not report a task complete if any `ResourceWarning` or unclosed handle appear
 
 ## Self-Documenting Test Files: 
 Every test file, fixture, and test function must include concise # comments describing the scenario being tested, the expected memory ceiling, and the leak vector being guarded against.
+
+## Security & Cryptographic Hygiene Invariants
+
+- **CSPRNG Only (No stdlib `random`) [SEC-MED-02]:** Never import `random` in `src/bse/`; always use `secrets` or `secrets.SystemRandom()` for tokens, nonces, and retry backoff jitter.
+- **SQL Identifier Allowlist [SEC-HIGH-01]:** Never interpolate rau variables into SQL table or column names; always validate with `validate_sql_identifier()` or `validate_sql_identifiers()`.
+- **Deterministic Resource Cleanup [SEC-MED-04]:** Always open spreadsheets with `read_only=True, keep_links=False` when possible and close deterministically with `contextlib.closing(wb)`.
+- **Regression Gate:** All new security invariants must be enforced by inspection or AST tests in `application/tests/test_security_invariants.py`.
