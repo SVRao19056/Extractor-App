@@ -9,7 +9,7 @@ Outputs: CodedIdentityError instances and retried operation return values.
 
 from __future__ import annotations
 
-import random
+import secrets
 import time
 from dataclasses import dataclass
 from typing import Callable, TypeVar
@@ -172,5 +172,5 @@ def retry_recoverable(
             if not recoverable or attempt == policy.attempts - 1:
                 raise
             delay = min(policy.max_seconds, policy.base_seconds * (2**attempt))
-            sleep(delay * (0.8 + random.random() * 0.4))
+            sleep(delay * (0.8 + secrets.SystemRandom().random() * 0.4))
     raise AssertionError("unreachable")
