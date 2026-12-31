@@ -224,6 +224,8 @@ No PII or raw statement values are recorded here.
 | 214 | 2026-12-31 | Gemini | File created / File changed | Performed security and code quality review (gemini-31-12-26.md) and implemented Stage 1 (HIGH-01) SQL identifier allowlist validation: created docs/reviews/gemini-31-12-26.md, docs/fixes/HIGH-01-sql-identifier-guard.md, and docs/prompts/72_security_review_and_sql_identifier_guard.md; updated application/src/bse/persistence/base.py, sqlite.py, postgres.py, and budget_updates.py. Verified locally on Windows (.venv): lint and tests passed. | P-072 |
 | 215 | 2026-12-31 | Gemini | File created / File changed | Resolved Windows SQLite backup microsecond timestamp collision defect (BUG-01): created docs/fixes/BUG-01-backup-timestamp-collision.md and docs/prompts/73_backup_timestamp_collision_fix.md; updated application/src/bse/backup.py with retry loop on FileExistsError under O_CREAT | O_EXCL. Verified locally on Windows (.venv): lint passed and full test suite passed. | P-073 |
 
+| 216 | 2026-12-31 | Gemini | File created / File changed | Implemented Stage 2 (MED-02) cryptographically seeded retry jitter: replaced random.random() with secrets.SystemRandom().random() in application/src/bse/identity/errors.py; created application/tests/test_identity_errors.py, docs/fixes/MED-02-csprng-retry-jitter.md, and docs/prompts/74_csprng_retry_jitter.md. Verified locally on Windows (.venv): lint passed and full test suite passed. | P-074 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.
