@@ -52,7 +52,7 @@ Before `extract`, `watch`, `db migrate` and any command that edits mappings, cat
 the SQLite database is copied to the `backups` folder beside it. If the copy fails, nothing is changed.
 `python scripts/bse_local.py db backup` takes one on demand. To restore, stop the watcher and copy the chosen file over
 the database (back up the current one first). Backups hold your financial data. Only the newest 10 are
-kept; change `backup_retain` under `[database]` in `application/settings/<environment>.toml` (1 to 1000).
+kept; change `backup_retain` under `database:` in `application/settings/<environment>.yaml` (1 to 1000).
 
 ## Budget history
 Every budget change is versioned. A report with `--from`/`--to` uses the budget in effect then and adds a
@@ -60,7 +60,7 @@ Every budget change is versioned. A report with `--from`/`--to` uses the budget 
 `effective <id> <date>`. Design: `docs/design/budget_versioning.md`.
 
 ## Naming the bank of a statement
-`extract` and `watch` ask for the bank of each statement; the answer must match a name under `[banks]` (three tries).
+`extract` and `watch` ask for the bank of each statement; the answer must match a name under `banks.names` (three tries).
 With one name, Enter accepts it. `--bank` skips the question. Without a terminal, the only configured bank is used. A
 statement the watcher cannot match stays in the inbox until it changes or the watcher restarts.
 
@@ -73,6 +73,13 @@ Register each new account once with `bse bank enrol "<file>"`, then drop stateme
 
 User manual: [docs/README.md](../docs/README.md).
 
+## Bank onboarding
+`bse bank onboard <statement> --bank <name> --region XX --currency XXX --profile <id>`; see `docs/design/bank_onboarding.md`.
+
+## Configuration format
+Settings, layouts, region packs and word rules are YAML. TOML files from earlier versions are still read;
+`bse settings convert` rewrites your settings. Only `true` and `false` are booleans; duplicate keys and aliases are refused.
+
 ## Quick start (development, SQLite)
 ```bash
 cd application && export PYTHONPATH=src            # or: pip install -e .
@@ -80,8 +87,8 @@ python3 -m bse keys init --env dev         # writes ~/.config/bse/dev.env (mode 
 source ~/.config/bse/dev.env               # sets BSE_ENV, BSE_HMAC_KEY, BSE_HMAC_KEY_ID, BSE_AUDIT_KEY
 
 mkdir -p ~/.config/bse ~/bse/inbox
-cp user/user_settings.toml.example ~/.config/bse/user_settings.toml   # region, currency, profile
-chmod 600 ~/.config/bse/user_settings.toml
+cp user/user_settings.yaml.example ~/.config/bse/user_settings.yaml   # region, currency, profile
+chmod 600 ~/.config/bse/user_settings.yaml
 # optional: cp user/pii_rules.user.toml.example ~/.config/bse/pii_rules.user.toml && chmod 600 ... (and set rules_file)
 
 python3 -m bse settings validate           # checks settings, region, currency, profile and PII rules
@@ -95,13 +102,13 @@ python3 -m bse audit verify
 Exit codes: 0 ok (including DUPLICATE), 1 internal, 2 settings or keys, 3 file rejected (quarantined), 4 database, 5 audit chain broken.
 
 ## Source region and currency (user settings)
-`user_settings.toml` section `[source]` selects `region` (ISO 3166-1), `currency` (ISO 4217) and layout `profile`.
+`user_settings.yaml` section `source:` selects `region` (ISO 3166-1), `currency` (ISO 4217) and layout `profile`.
 The shipped profile is `pt_montepio_v1` (Portugal, EUR). A new region or bank needs files only:
-`regions/<CC>.toml`, `profiles/<id>.toml`, and a row in `reference/currencies.toml`. See `tests/test_pipeline.py::test_second_profile_other_region_and_currency`.
+`regions/<CC>.yaml`, `profiles/<id>.yaml`, and a row in `reference/currencies.yaml`. See `tests/test_pipeline.py::test_second_profile_other_region_and_currency`.
 
 ## Environments
-`settings/{dev,test,staging,prod}.toml` hold the per-environment values; secrets come only from environment variables.
-Select with `--env` or `BSE_ENV` (there is no default). The `user_settings.toml` layer can change only the allow-listed keys.
+`settings/{dev,test,staging,prod}.yaml` hold the per-environment values; secrets come only from environment variables.
+Select with `--env` or `BSE_ENV` (there is no default). The `user_settings.yaml` layer can change only the allow-listed keys.
 Set `[watcher].poll_seconds` per environment (valid range 1–3600 seconds); it defaults to 5 seconds for local development.
 The watcher waits for two unchanged scans, processes files sequentially, and routes SUCCESS/NO_ACTION to `files.archive`
 and FAILURE to `files.errors`. See `../deployment_checklist.md` before deploying or changing environment paths.

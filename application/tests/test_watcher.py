@@ -11,6 +11,7 @@ from helpers import Env
 from bse.errors import BseError
 from bse.pipeline import RunResult
 from bse.watcher import watch_inbox
+from helpers import Env, edit_config
 
 
 class WatcherTests(unittest.TestCase):
@@ -22,11 +23,10 @@ class WatcherTests(unittest.TestCase):
     # Verifies watcher.poll_seconds defaults to 5, accepts valid overrides and rejects out-of-range values.
     def test_poll_interval_defaults_to_five_seconds_and_environment_can_override(self):
         self.assertEqual(self.env.settings().watcher["poll_seconds"], 5)
-        config = self.env.cfg / "settings" / "dev.toml"
-        config.write_text(config.read_text(encoding="utf-8") + "\n[watcher]\npoll_seconds = 17\n", encoding="utf-8")
+        config = self.env.cfg / "settings" / "dev.yaml"
+        edit_config(config, lambda d: d.update(watcher={"poll_seconds": 17}))
         self.assertEqual(self.env.settings().watcher["poll_seconds"], 17)
-        config.write_text(config.read_text(encoding="utf-8").replace("poll_seconds = 17", "poll_seconds = 0"),
-                          encoding="utf-8")
+        edit_config(config, lambda d: d.update(watcher={"poll_seconds": 0}))
         with self.assertRaises(BseError) as raised:
             self.env.settings()
         self.assertEqual(raised.exception.code, "E-CFG-NOT-ALLOWED")

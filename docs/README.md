@@ -6,6 +6,7 @@ Follow the parts in order the first time. After that, use [Every time](#every-ti
 - [Part 2: Start the watcher](#part-2-start-the-watcher)
 - [Part 3: Load a bank statement](#part-3-load-a-bank-statement)
 - [Part 4: Make the report](#part-4-make-the-report)
+- [Add another bank](#add-another-bank)
 - [Unmatched items](#unmatched-items)
 - [Budget updates](#budget-updates)
 - [Tracking a file](#tracking-a-file)
@@ -44,18 +45,25 @@ python -m venv ..\bse-venv
 **You should see** a version of 3.11 or higher, then `Successfully installed`. A "new release of pip" notice is harmless.
 
 ### 1.2 Create your settings (skip any file you already have)
+**Already have `user_settings.toml` from an earlier version?** Convert it, then skip to 1.3:
+```
+..\bse-venv\Scripts\python.exe scripts/bse_local.py settings convert
+```
+**You should see** `written:` lines. Your old files are kept.
+
 Check first:
 ```
 dir $HOME\.config\bse
 ```
-If `user_settings.toml` is **not** listed:
+If `user_settings.yaml` is **not** listed:
 ```
 mkdir $HOME\.config\bse -Force
-copy application\user\user_settings.toml.example $HOME\.config\bse\user_settings.toml
-copy application\user\pii_rules.user.toml.example $HOME\.config\bse\pii_rules.user.toml
-notepad $HOME\.config\bse\user_settings.toml
+copy application\user\user_settings.yaml.example $HOME\.config\bse\user_settings.yaml
+copy application\user\pii_rules.user.yaml.example $HOME\.config\bse\pii_rules.user.yaml
+notepad $HOME\.config\bse\user_settings.yaml
 ```
-In Notepad, find the line `names = ["My Bank"]`, replace `My Bank` with your bank's name, **Save** and close.
+In Notepad, find the line `- My Bank` under `names:`, replace `My Bank` with your bank's name, keeping the spaces and
+the dash in front, then **Save** and close.
 
 If `dev.env` is **not** listed:
 ```
@@ -151,6 +159,23 @@ explorer $HOME\bse\reports\bse
 For chosen dates, add them to the end of the command: `--from 2026-11-24 --to 2026-12-06`.
 If the report is named `...-FAILED.xlsx`, do not use it; keep the messages and ask for help.
 
+## Add another bank
+Do this for **each account**, including a second account at the same bank.
+
+1. For a new bank, open your settings (`notepad $HOME\.config\bse\user_settings.yaml`), add a line under `names:` with
+   the same spacing, such as `- Second Bank`, and save.
+2. Stop the watcher (**Ctrl+C**). Copy one statement of the account directly into `bse\inbox`.
+3. Onboard it, changing the file name, bank name, account nickname and codes:
+   ```
+   ..\bse-venv\Scripts\python.exe scripts/bse_local.py bank onboard statement.xlsx --bank "Second Bank" --account savings --region PT --currency EUR --profile pt_montepio_v1
+   ```
+   **You should see** `bank onboarded:` and the folder to use. Use a nickname for `--account`, not the account number.
+4. Move the statement into `bse\inbox\Second Bank\savings\` and start the watcher.
+5. To report one bank or one currency, add `--bank "Second Bank"` or `--currency USD` to the report command.
+
+Layout files are in `application\profiles`. `us_generic_v1` and `in_generic_v1` are samples: if your bank's columns or
+labels differ, onboarding is rejected and you need a layout made for that bank.
+
 ## Unmatched items
 When the report finds descriptions without a vendor or category, it also writes `<report name>-unmatched.xlsx`.
 
@@ -241,21 +266,24 @@ When asking for help, copy the command and everything printed after it. **Never 
 statements.**
 
 ## Banks in different countries or currencies
-Region, currency and statement layout are set per bank in `$HOME\.config\bse\user_settings.toml`:
+Region, currency and statement layout are set per bank in `$HOME\.config\bse\user_settings.yaml`:
 
-```toml
-[source]                         # used by banks without their own block
-region   = "PT"
-currency = "EUR"
-profile  = "pt_montepio_v1"
+```yaml
+source:                          # used by banks without their own block
+  region: PT
+  currency: EUR
+  profile: pt_montepio_v1
 
-[banks]
-names = ["Bank A", "Bank B"]
-
-[banks.source."Bank B"]          # only for Bank B
-region   = "PT"
-currency = "EUR"
-profile  = "pt_montepio_v1"
+banks:
+  names:
+    - Bank A
+    - Bank B
+  source:
+    "Bank B":                    # only for Bank B
+      region: PT
+      currency: EUR
+      profile: pt_montepio_v1
 ```
+Indent with spaces, never tabs, and keep the same spacing within a block.
 The region and layout must be ones the app supports (`application/regions`, `application/profiles`); today that is one
 of each. A report refuses to combine different currencies, because amounts are not converted.

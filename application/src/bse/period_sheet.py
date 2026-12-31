@@ -39,9 +39,9 @@ def period_rows(repo, date_from: str, date_to: str) -> tuple[list, list]:
     """Statement rows and adjustments with vendor and category resolved at read time."""
     ph = repo.ph
     resolve = mapping.resolver(repo)
-    statement = [(movement, value_date, description, *resolve(description), amount, balance)
-                 for movement, value_date, description, amount, balance in repo._execute(
-                     "SELECT movement_date,value_date,description,amount_minor,ledger_balance_minor "
+    statement = [(movement, value_date, description, *resolve(description, source), amount, balance)
+                 for movement, value_date, description, amount, balance, source in repo._execute(
+                     "SELECT movement_date,value_date,description,amount_minor,ledger_balance_minor,source "
                      f"FROM statement_transaction WHERE movement_date BETWEEN {ph} AND {ph} "
                      "ORDER BY movement_date,row_no", (date_from, date_to))]
     adjustments = [(end, None, description, *resolve(description), amount, None)

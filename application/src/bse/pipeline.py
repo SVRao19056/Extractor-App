@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__, logs
 from .audit import AuditLogger, current_actor
 from .backup import backup_database
+from .onboarding import settings_for_statement
 from .bank import enrol, resolve_bank, source_hash, verify_account
 from .context import SourceContext, build_context
 from .errors import BseError
@@ -23,7 +24,7 @@ from .privacy.hasher import PiiHasher
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .privacy.scanner import Finding, PiiScanner
 from .reader import check_file, locate, read_rows, sha256_file
-from .settings import Settings, for_bank, load_keys
+from .settings import Settings, load_keys
 from .validation import check_currency, outside_period, reconcile
 
 MONEY_FIELDS = ("overdraft_limit", "unavailable_balance", "reserved_balance", "authorised_balance",
@@ -117,7 +118,7 @@ def _after_success(path: Path | None, settings: Settings, run_id: str) -> None:
 
 def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_run: bool = False,
                 defer_file_routing: bool = False, environ=None,
-                bank: str | None = None, enrol_account: bool = False) -> RunResult:
+                bank: str | None = None, enrol_account: bool = False, onboarding: bool = False) -> RunResult:
     run_id = str(uuid.uuid4())
     warnings: Counter = Counter()
     for w in settings.warnings + ctx.warnings:
@@ -127,9 +128,11 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
     bank_name = resolve_bank(settings.banks, bank)             # E-CFG-BANK before anything is read
     source = source_hash(hasher, bank_name)
-    if bank_name in getattr(settings, "bank_sources", {}):     # this bank has its own region, currency and layout
-        settings = for_bank(settings, bank_name)
-        ctx = build_context(settings)
+    expected_account = None
+    if not onboarding:                                         # each account may have its own currency and layout
+        own, expected_account = settings_for_statement(settings, bank_name, source, file_arg, hasher, environ)
+        if own.source != settings.source:
+            settings, ctx = own, build_context(own)
     dry_run = dry_run or enrol_account                         # registering an account loads nothing
     urules = user_rules(settings.user_rules_file)              # E-PII-* before anything is read
     rules = builtin_rules() + region_rules(ctx.region_pack.rules) + urules
@@ -200,6 +203,8 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             if not holder or not account:
                 raise BseError("E-LAYOUT-MISSING-LABEL", "holder name or account number is empty")
             account_hash = hasher.hash_field("account_number", account)
+            if expected_account and account_hash != expected_account:
+                raise BseError("E-BANK-MISMATCH", "this is not the account whose folder the file is in")
             holder_hash = hasher.hash_field("holder_name", holder)
             scanner.add_seed_name(holder)
             scanner.add_seed_account(account)

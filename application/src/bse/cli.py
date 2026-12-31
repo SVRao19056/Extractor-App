@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import base64
 import json
 import os
@@ -18,12 +19,15 @@ from . import __version__, categories, history, logs, mapping
 from . import budget as budget_model
 from .audit import AuditLogger, current_actor
 from .backup import backup_database
+from .onboarding import accounts, onboard
+from .report_scope import scoped_database
+from .configfile import parse_config, toml_to_yaml
 from .bank import ask_bank, fill_source, resolve_bank, source_hash, unsourced
 from .budget import _add_masters, import_workbook
 from .budget_updates import apply_workbook, write_template
 from .context import build_context
 from .errors import BseError
-from .mapping import build_scanner, import_corrections, seed_from_workbook
+from .mapping import import_bank_mapping, build_scanner, import_corrections, seed_from_workbook
 from .persistence import open_repository
 from .persistence.sqlite import SqliteRepository
 from .pipeline import run_extract
@@ -73,9 +77,13 @@ def _interactive() -> bool:
 
 
 def _folder_bank(settings, file_arg: str) -> str | None:
-    """The configured bank whose inbox folder holds the file, if any."""
-    parent = Path(file_arg).parent.name
-    return next((name for name in getattr(settings, "banks", ()) if name.casefold() == parent.casefold()), None)
+    """The configured bank whose inbox folder (or account folder within it) holds the file, if any."""
+    folder = Path(file_arg).parent
+    for part in (folder.name, folder.parent.name):
+        found = next((n for n in getattr(settings, "banks", ()) if n.casefold() == part.casefold()), None)
+        if found:
+            return found
+    return None
 
 
 def cmd_bank(args) -> int:
@@ -93,16 +101,51 @@ def cmd_bank(args) -> int:
                 return result.exit_code
             print("account registered for this bank; now load the statement with 'bse extract'")
             return 0
+        if args.bank_action == "onboard":
+            bank = args.bank or _folder_bank(settings, args.file)
+            if bank is None and _interactive():
+                bank = ask_bank(settings.banks, Path(args.file).name)
+            name = resolve_bank(settings.banks, bank)
+            details = {k: getattr(args, k) or (input(f"{k} for this bank: ").strip() if _interactive() else "")
+                       for k in ("region", "currency", "profile")}
+            if not all(details.values()):
+                raise BseError("E-CFG-MISSING", "give --region, --currency and --profile")
+            details.update(region=details["region"].upper(), currency=details["currency"].upper(), overrides={})
+            result = onboard(settings, name, details, args.file, label=args.account)
+            if result.status != "DRY_RUN":
+                print(result.summary())
+                return result.exit_code
+            print(f"bank onboarded: account '{args.account}' {details['region']} {details['currency']} "
+                  f"{details['profile']}; load its statements from the folder '{name}/{args.account}'")
+            return 0
         hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id)
         names = {source_hash(hasher, name): name for name in settings.banks}
         repo = open_repository(settings.database)
         try:
+            if args.bank_action in ("mapping-import", "mapping-list"):
+                source = source_hash(hasher, resolve_bank(settings.banks, args.bank))
+                if args.bank_action == "mapping-list":
+                    for row in repo._execute("SELECT description,vendor_name,category FROM bank_vendor_map "
+                                             f"WHERE source={repo.ph} ORDER BY match_key", (source,)):
+                        print(" | ".join(row))
+                    return 0
+                if not accounts(repo, source):
+                    raise BseError("E-BANK-SETTINGS", "onboard the bank first")
+                added = import_bank_mapping(repo, source, Path(args.file).expanduser(),
+                                            build_scanner(settings, build_context(settings)))
+                print(f"mappings saved={added}")
+                return 0
+            if args.bank_action == "list":
+                for source, label, region, currency, profile in repo._execute(
+                        "SELECT source,label,region,currency,profile FROM bank_account_profile ORDER BY source,label"):
+                    print(f"{names.get(source, 'unknown bank')} / {label}  {region} {currency} {profile}")
             for source, account, when in repo._execute(
                     "SELECT source,account_hash,enrolled_at FROM bank_account ORDER BY enrolled_at"):
                 if args.bank_action == "list":
                     print(f"{names.get(source, 'unknown bank')}  account {account[:12]}  registered {when[:10]}")
                 elif account.startswith(args.account) and len(args.account) >= 8:
                     repo._execute(f"DELETE FROM bank_account WHERE account_hash={repo.ph}", (account,))
+                    repo._execute(f"DELETE FROM bank_account_profile WHERE account_hash={repo.ph}", (account,))
                     print("registration removed (accounts with loaded statements stay known)")
         finally:
             repo.close()
@@ -160,6 +203,25 @@ def cmd_watch(args) -> int:
     except BseError as exc:
         _report(exc)
         return exc.exit_code
+    return 0
+
+
+def cmd_settings_convert(args) -> int:
+    source = Path(args.user_settings or "~/.config/bse/user_settings.toml").expanduser()
+    try:
+        data = parse_config(source)
+        rules = data.get("pii", {}).get("rules_file")
+        if rules and Path(rules).suffix == ".toml":
+            old = Path(rules).expanduser()
+            new = old.with_suffix(".yaml")
+            if old.is_file():
+                print(f"written: {toml_to_yaml(old, new)}")
+                data["pii"]["rules_file"] = str(Path(rules).with_suffix(".yaml").as_posix())
+        print(f"written: {toml_to_yaml(source, source.with_suffix('.yaml'), {'pii': data['pii']} if 'pii' in data else None)}")
+    except (OSError, ValueError) as exc:
+        print(f"status=REJECTED detail=could not convert ({type(exc).__name__})", file=sys.stderr)
+        return 2
+    print("originals kept; the .yaml files are now used (comments are not carried over)")
     return 0
 
 
@@ -330,6 +392,24 @@ def statement_range(database: Path) -> tuple:
         repo.close()
 
 
+@contextlib.contextmanager
+def _report_scope(settings, args, database):
+    """The database to report from: one bank if asked, and only one currency."""
+    source = None
+    bank = getattr(args, "bank", None)
+    if bank:
+        keys = load_keys()
+        source = source_hash(PiiHasher(keys.hmac_key, keys.hmac_key_id), resolve_bank(settings.banks, bank))
+    default = (getattr(settings, "source", None) or {}).get("currency", "")
+    wanted = (getattr(args, "currency", None) or "").upper() or None
+    with scoped_database(Path(database), default, source, wanted) as (path, left_out, currency):
+        if left_out:
+            print(f"note: {left_out} transactions of other banks or currencies are not in this report ({currency})")
+        if default and currency != default:
+            print(f"warning: the budget is in {default}; budget comparisons in this {currency} report are not valid")
+        yield path
+
+
 def cmd_report_verify(args) -> int:
     try:
         results = check_report(Path(args.file).expanduser(), args.all_transactions)
@@ -364,9 +444,10 @@ def cmd_report_generate(args) -> int:
             return 3
         print(f"transactions: {count} from {first} to {last} in {database}")
         _apply_default_source(settings)
-        target, results = create_verified_report(database, template, target, args.date_from, args.date_to,
-                                                 unmatched, args.plan, sources=_bank_names(settings),
-                                                 current_budget=getattr(args, "budget", "as-of") == "current")
+        with _report_scope(settings, args, database) as scoped:
+            target, results = create_verified_report(scoped, template, target, args.date_from, args.date_to,
+                                                     unmatched, args.plan, sources=_bank_names(settings),
+                                                     current_budget=getattr(args, "budget", "as-of") == "current")
         failures = [(name, detail) for name, passed, detail in results if passed is False]
         if failures:
             for name, detail in failures:
@@ -700,8 +781,8 @@ def _change_reason(args) -> str | None:
         if fn is command:
             action = getattr(args, attribute)
             return None if action in ("list", "show", "template") else f"{attribute.split('_')[0]}-{action}"
-    if fn is cmd_bank and args.bank_action == "remove":
-        return "bank-remove"
+    if fn is cmd_bank and args.bank_action in ("remove", "onboard", "mapping-import"):
+        return f"bank-{args.bank_action}"
     return None
 
 
@@ -747,7 +828,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"bse {__version__}")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--env", choices=["dev", "test", "staging", "prod"], help="environment (or BSE_ENV)")
-    common.add_argument("--user-settings", help="path to user_settings.toml (or BSE_USER_SETTINGS)")
+    common.add_argument("--user-settings", help="path to user_settings.yaml (or BSE_USER_SETTINGS)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     e = sub.add_parser("extract", parents=[common], help="extract one statement workbook from the inbox")
@@ -763,6 +844,18 @@ def main(argv: list[str] | None = None) -> int:
     registering.add_argument("--bank")
     registering.set_defaults(fn=cmd_bank)
     bank_actions.add_parser("list", parents=[common]).set_defaults(fn=cmd_bank)
+    boarding = bank_actions.add_parser("onboard", parents=[common], help="register a bank from a statement")
+    boarding.add_argument("file")
+    for option in ("--bank", "--region", "--currency", "--profile"):
+        boarding.add_argument(option)
+    boarding.add_argument("--account", default="main", help="your nickname for the account; also its folder")
+    boarding.set_defaults(fn=cmd_bank)
+    for action, needs_file in (("mapping-import", True), ("mapping-list", False)):
+        mapped = bank_actions.add_parser(action, parents=[common], help="this bank's vendors and categories")
+        if needs_file:
+            mapped.add_argument("file")
+        mapped.add_argument("--bank", required=True)
+        mapped.set_defaults(fn=cmd_bank)
     removal = bank_actions.add_parser("remove", parents=[common])
     removal.add_argument("account", help="at least 8 characters of the hash shown by 'bank list'")
     removal.set_defaults(fn=cmd_bank)
@@ -776,6 +869,8 @@ def main(argv: list[str] | None = None) -> int:
     ss = s.add_subparsers(dest="sub", required=True)
     ss.add_parser("validate", parents=[common]).set_defaults(fn=cmd_settings_validate)
     ss.add_parser("show", parents=[common]).set_defaults(fn=cmd_settings_show)
+    ss.add_parser("convert", parents=[common],
+                  help="write your TOML settings as YAML, keeping the originals").set_defaults(fn=cmd_settings_convert)
 
     a = sub.add_parser("audit", help="audit chain")
     aa = a.add_subparsers(dest="sub", required=True)
@@ -805,6 +900,8 @@ def main(argv: list[str] | None = None) -> int:
     report_generate = report_actions.add_parser("generate", parents=[common])
     report_generate.add_argument("--template", required=True)
     report_generate.add_argument("--from", dest="date_from", help="period start YYYY-MM-DD")
+    report_generate.add_argument("--bank", help="report one bank only")
+    report_generate.add_argument("--currency", help="report the accounts in this currency")
     report_generate.add_argument("--plan", help="budget plan (tab name); default is the first imported")
     report_generate.add_argument("--to", dest="date_to", help="period end YYYY-MM-DD")
     report_generate.add_argument("--budget", choices=("as-of", "current"), default="as-of",

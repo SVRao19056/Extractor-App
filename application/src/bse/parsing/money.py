@@ -11,12 +11,13 @@ _PLAIN_CACHE: dict = {}
 
 
 def _pattern(locale: LocaleRules):
-    key = (locale.decimal_separator, locale.thousands_separators)
+    key = (locale.decimal_separator, locale.thousands_separators, locale.digit_grouping)
     if key not in _PLAIN_CACHE:
         dec = re.escape(locale.decimal_separator)
         sep = "[" + "".join(re.escape(s) for s in locale.thousands_separators) + "]"
-        _PLAIN_CACHE[key] = re.compile(
-            rf"^(?P<int>\d+|\d{{1,3}}(?:{sep}\d{{3}})+)(?:{dec}(?P<frac>\d+))?$", re.ASCII)
+        grouped = (rf"\d{{1,2}}(?:{sep}\d{{2}})*{sep}\d{{3}}" if locale.digit_grouping == "indian"
+                   else rf"\d{{1,3}}(?:{sep}\d{{3}})+")
+        _PLAIN_CACHE[key] = re.compile(rf"^(?P<int>\d+|{grouped})(?:{dec}(?P<frac>\d+))?$", re.ASCII)
     return _PLAIN_CACHE[key]
 
 

@@ -37,6 +37,17 @@ def verify_headings(rows: list, ctx: SourceContext) -> None:
         raise BseError("E-LAYOUT-HEADER-MISMATCH", f"headings in row {prof.header_row} do not match the profile")
 
 
+def _amount(cells: dict, exponent: int, locale, row: int) -> int:
+    """One signed amount column, or separate debit (money out) and credit (money in) columns."""
+    if "amount" in cells:
+        return parse_money(cells["amount"], exponent, locale, field="amount", row=row)
+    debit, credit = (abs(parse_money(cells[f], exponent, locale, optional=True, field=f, row=row) or 0)
+                     for f in ("debit", "credit"))
+    if (debit and credit) or all(cells[f] in (None, "") for f in ("debit", "credit")):
+        raise BseError("E-PARSE-MONEY", f"row {row} needs exactly one of debit and credit")
+    return credit - debit
+
+
 def parse_table(rows: list, ctx: SourceContext, max_description_chars: int) -> tuple[list[RawTxn], int]:
     prof, loc, exp = ctx.profile, ctx.locale, ctx.currency.exponent
     fields = list(prof.columns)
@@ -51,8 +62,8 @@ def parse_table(rows: list, ctx: SourceContext, max_description_chars: int) -> t
         if seen_empty:
             raise BseError("E-LAYOUT-GAP", f"data found after an empty row (row {offset})")
         cells = dict(zip(fields, list(row) + [None] * len(fields)))
-        for f in ("amount", "ledger_balance"):
-            if isinstance(cells[f], float):
+        for f in ("amount", "debit", "credit", "ledger_balance"):
+            if isinstance(cells.get(f), float):
                 numeric_cells += 1
         desc = cells["description"]
         desc = "" if desc is None else (desc if isinstance(desc, str) else str(desc))
@@ -64,7 +75,7 @@ def parse_table(rows: list, ctx: SourceContext, max_description_chars: int) -> t
             movement_date=parse_date(cells["movement_date"], loc, field="movement_date", row=offset),
             value_date=parse_date(cells["value_date"], loc, field="value_date", row=offset),
             description=desc,
-            amount_minor=parse_money(cells["amount"], exp, loc, field="amount", row=offset),
+            amount_minor=_amount(cells, exp, loc, offset),
             ledger_balance_minor=parse_money(cells["ledger_balance"], exp, loc, field="ledger_balance", row=offset),
         ))
     if not out:
