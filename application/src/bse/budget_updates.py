@@ -9,6 +9,7 @@ from openpyxl.styles import Font
 from . import budget
 from .errors import BseError
 from .mapping import _open, _transaction, match_key, set_text
+from .persistence.base import validate_sql_identifier, validate_sql_identifiers
 
 SHEET = "Budget Updates"
 HEADERS = ("Action", "Type", "Plan", "Description", "Major Category", "Minor Category", "Payment Frequency",
@@ -33,7 +34,10 @@ class _Rows:
         self.plans = {match_key(r[0]): r[0] for r in repo._execute("SELECT plan FROM budget_plan")}
 
     def find(self, table: str, key_column: str, where: dict) -> list:
-        rows = self.repo._execute(f"SELECT {key_column},{','.join(where)} FROM {table}")
+        safe_table = validate_sql_identifier(table)
+        safe_key = validate_sql_identifier(key_column)
+        safe_where = validate_sql_identifiers(where.keys())
+        rows = self.repo._execute(f"SELECT {safe_key},{','.join(safe_where)} FROM {safe_table}")
         wanted = [match_key(v) for v in where.values()]
         return [r[0] for r in rows if [match_key(v) for v in r[1:]] == wanted]
 
@@ -108,7 +112,8 @@ class _Rows:
             raise ValueError("give a new Amount, Payment Frequency or both")
         for column, new in (("amount_per_frequency_minor", value), ("payment_frequency", frequency or None)):
             if new is not None:
-                self.repo._execute(f"UPDATE budget_item SET {column}={self.ph} WHERE budget_item_id={self.ph}",
+                safe_col = validate_sql_identifier(column)
+                self.repo._execute(f"UPDATE budget_item SET {safe_col}={self.ph} WHERE budget_item_id={self.ph}",
                                    (new, found[0]))
 
 

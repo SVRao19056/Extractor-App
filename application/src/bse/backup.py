@@ -23,10 +23,19 @@ def backup_database(database: dict, reason: str) -> Path | None:
     if not source.is_file():
         return None
     folder = source.parent / "backups"
-    target = folder / f"{source.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}-{reason}{source.suffix}"
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S-%f}"
+    target = folder / f"{source.stem}-{stamp}-{reason}{source.suffix}"
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        for attempt in range(100):
+            candidate = target if attempt == 0 else folder / f"{source.stem}-{stamp}-{reason}-{attempt}{source.suffix}"
+            try:
+                os.close(os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+                target = candidate
+                break
+            except FileExistsError:
+                if attempt == 99:
+                    raise
         original, copy = sqlite3.connect(source), sqlite3.connect(target)
         try:
             original.backup(copy)  # consistent even while another process is writing
