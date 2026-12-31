@@ -7,10 +7,10 @@ import hashlib
 import json
 import os
 import re
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .configfile import find_config, parse_config
 from .errors import BseError
 
 ENVIRONMENTS = ("dev", "test", "staging", "prod")
@@ -88,7 +88,7 @@ def check_perms(path: Path, *, private: bool = False) -> None:
         raise BseError("E-CFG-FILE-PERMS", f"{path.name} permissions too open")
 
 
-def read_toml(path: Path, *, private: bool = False, must_exist: bool = True) -> dict:
+def read_config(path: Path, *, private: bool = False, must_exist: bool = True) -> dict:
     if not path.is_file():
         if must_exist:
             raise BseError("E-CFG-MISSING", f"{path.name} not found")
@@ -98,10 +98,9 @@ def read_toml(path: Path, *, private: bool = False, must_exist: bool = True) -> 
     if private:
         check_perms(path, private=True)
     try:
-        with path.open("rb") as fh:
-            data = tomllib.load(fh)
-    except tomllib.TOMLDecodeError:
-        raise BseError("E-CFG-MISSING", f"{path.name} is not valid TOML") from None
+        data = parse_config(path)
+    except ValueError:
+        raise BseError("E-CFG-MISSING", f"{path.name} is not a valid configuration file") from None
     if data.get("schema_version") != 1:
         raise BseError("E-CFG-UNKNOWN-KEY", f"{path.name} schema_version must be 1")
     return data
@@ -209,16 +208,17 @@ def load_settings(env: str | None = None, user_path: str | os.PathLike | None = 
     cdir = Path(config_dir or environ.get("BSE_CONFIG_DIR") or Path(__file__).resolve().parents[2]).resolve()
 
     cfg: dict = {}
-    base = read_toml(cdir / "settings" / "base.toml")
+    base = read_config(find_config(cdir / "settings", "base"))
     _check_keys(base, SECTION_KEYS, "base")
     _merge(cfg, copy.deepcopy(base))
-    envfile = read_toml(cdir / "settings" / f"{env}.toml")
+    envfile = read_config(find_config(cdir / "settings", env))
     _check_keys(envfile, SECTION_KEYS, "environment")
     _merge(cfg, copy.deepcopy(envfile))
 
-    upath = Path(os.path.expanduser(str(user_path or environ.get("BSE_USER_SETTINGS")
-                                        or "~/.config/bse/user_settings.toml")))
-    user = read_toml(upath, private=False)
+    upath = Path(os.path.expanduser(str(
+        user_path or environ.get("BSE_USER_SETTINGS")
+        or find_config(Path(os.path.expanduser("~/.config/bse")), "user_settings"))))
+    user = read_config(upath, private=False)
     check_perms(upath)
     _check_keys(user, USER_KEYS, "user")
 

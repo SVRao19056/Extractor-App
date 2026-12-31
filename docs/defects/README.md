@@ -29,6 +29,7 @@ Security detail stays in the [flaw register](../design/06_flaw_and_security_regi
 | DEF-017 | 2026-12-27 | Project file said libraries were locked in `requirements.lock`, but the file was missing | User | Claude (Claude Sonnet 5.6) | Merged | P-067 |
 | DEF-018 | 2026-12-27 | Email and SMS sign-in codes were hashed without a key | User | Claude (Claude Sonnet 5.6) | Merged | P-067 |
 | DEF-019 | 2026-12-27 | Region, currency and layout profile could not differ between banks | User | Claude (Claude Sonnet 5.6) | Merged | P-068 |
+| DEF-020 | 2026-12-28 | The quality gate script left its own pipe open and printed a ResourceWarning | Claude (Claude Sonnet 5.6) | Claude (Claude Sonnet 5.6) | Merged | P-070 |
 
 ## Detected by agents
 

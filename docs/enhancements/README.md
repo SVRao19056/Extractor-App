@@ -22,6 +22,8 @@ Improvements to existing features. New capabilities are in [features](../feature
 | ENH-010 | 2026-12-27 | Written hashing security policy, enforcement test and pull request check | User | Claude (Claude Sonnet 5.6) | Merged | P-067 |
 | ENH-011 | 2026-12-28 | Step-by-step user manual with first-time setup and troubleshooting | User | Claude (Claude Sonnet 5.6) | Merged | P-069 |
 | ENH-012 | 2026-12-27 |Enforce resource lifecycle and test quality gates Add resource cleanup rules to AGENTS.md and fail test runs on ResourceWarning. | Developer | Developer | Merged | Git 7c6c1f1 | 
+| ENH-013 | 2026-12-28 | US and India region rules and sample layouts; debit/credit columns and Indian digit grouping | User | Claude (Claude Sonnet 5.6) | Merged | P-070 |
+| ENH-014 | 2026-12-29 | Configuration files in YAML, with TOML still read and a converter | User | Claude (Claude Sonnet 5.6) | Merged | P-071 |
 
 
 ## Proposed by agents

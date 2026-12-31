@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..errors import BseError
-from ..settings import read_toml
+from ..settings import read_config
 from . import checksums
 
 PRIORITY = {"seed": 100, "checksum": 80, "region": 60, "builtin": 40, "user_word": 30, "user_regex": 20, "weak": 10}
@@ -80,6 +80,8 @@ class ChecksumRule(PiiRule):
             "nib": re.compile(r"(?<!\d)\d(?:[ ]?\d){20}(?!\d)", re.ASCII),
             "iban": re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]){11,30}", re.ASCII),
             "pan": re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)", re.ASCII),
+            "aba": re.compile(r"(?<!\d)\d{9}(?!\d)", re.ASCII),
+            "aadhaar": re.compile(r"(?<!\d)[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)", re.ASCII),
         }[kind]
 
     def find(self, text, folded):
@@ -88,6 +90,10 @@ class ChecksumRule(PiiRule):
             raw = m.group()
             if self.kind == "nif":
                 if raw[0] in self.prefixes and checksums.nif_ok(raw):
+                    spans.append(self._span(*m.span()))
+            elif self.kind in ("aba", "aadhaar"):
+                digits = re.sub(r"[ -]", "", raw)
+                if getattr(checksums, f"{self.kind}_ok")(digits):
                     spans.append(self._span(*m.span()))
             elif self.kind == "nib":
                 if checksums.nib_ok(raw.replace(" ", "")):
@@ -187,7 +193,7 @@ def _probe_regexes(items: list[tuple[str, str, int]]) -> None:
 def user_rules(path: Path | None) -> list[PiiRule]:
     if path is None:
         return []
-    data = read_toml(path, private=True)
+    data = read_config(path, private=True)
     rules: list[PiiRule] = []
     ids: set[str] = set()
     probe: list[tuple[str, str, int]] = []

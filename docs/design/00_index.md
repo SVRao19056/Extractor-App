@@ -47,3 +47,5 @@ See also [Budget versioning design](budget_versioning.md).
 See also [Statement intake design](statement_intake.md).
 
 See also [File intake design](file_intake.md) and the [user manual](../README.md).
+
+See also [Bank onboarding design](bank_onboarding.md).

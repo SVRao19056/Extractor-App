@@ -300,3 +300,7 @@ Detail: [categorisation_and_budget.md](categorisation_and_budget.md).
 - **CFG-B1** Region, currency, layout profile and overrides can be set for each bank.
 - **ING-U1** Unmatched and budget update files are filed under processed, errors or quarantine, with a reason note.
 - **ING-U2** A budget update file applies completely or not at all.
+- **BNK-R1** A bank is onboarded from a sample statement; its region, currency and layout are stored in the database.
+- **BNK-R2** Each bank has its own description to vendor and category mapping.
+- **BNK-R3** Region differences are configuration (region packs and layout profiles), not code.
+- **BNK-R4** Each bank account has its own profile, including its expected currency, and its own inbox folder.

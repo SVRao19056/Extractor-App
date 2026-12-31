@@ -1,6 +1,6 @@
 # User PII rules
 
-Use `pii_rules.user.toml.example` as a template for personal PII scanning rules.
+Use `pii_rules.user.yaml.example` as a template for personal PII scanning rules.
 The example contains fictional placeholder values only. Replace them with
 fictional values when testing; do not put real personal data in a committed
 example or documentation file.
@@ -12,12 +12,12 @@ directory, then restrict access to the copied file:
 
 ```sh
 mkdir -p ~/.config/bse
-cp user/pii_rules.user.toml.example ~/.config/bse/pii_rules.user.toml
-chmod 600 ~/.config/bse/pii_rules.user.toml
+cp user/pii_rules.user.yaml.example ~/.config/bse/pii_rules.user.yaml
+chmod 600 ~/.config/bse/pii_rules.user.yaml
 ```
 
 The example settings file already points to
-`~/.config/bse/pii_rules.user.toml` under `[pii].rules_file`. Keep the populated
+`~/.config/bse/pii_rules.user.yaml` under `[pii].rules_file`. Keep the populated
 file outside the repository and owner-only because it may contain sensitive
 words.
 

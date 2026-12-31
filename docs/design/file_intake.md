@@ -32,6 +32,6 @@ Statement outcomes stay where they were, outside the inbox, so existing settings
 - Processed files are kept until the user deletes them.
 
 ## Per-bank source settings
-`[source]` is the default; `[banks.source."<name>"]` replaces region, currency, layout profile and overrides for one
+`source` is the default; `banks.source."<name>"` replaces region, currency, layout profile and overrides for one
 bank. `extract` and the watcher build the parsing context for the statement's bank. Vendor lists and the budget are
 shared. Amounts are not converted, so a report refuses mixed currencies.

@@ -76,8 +76,10 @@ class SecurityPolicyTests(unittest.TestCase):
         app = REPO / "application"
         project = tomllib.loads((app / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         lock = (app / "requirements.lock").read_text(encoding="utf-8").replace("\\\n", " ")
-        for name in project["dependencies"]:
-            self.assertRegex(lock, rf"(?m)^{re.escape(name)}==\S+.*--hash=sha256:", name)
+        for requirement in project["dependencies"]:
+            name = re.split(r"[^A-Za-z0-9_.-]", requirement, maxsplit=1)[0]   # without version or marker
+            found = re.search(rf"(?im)^{re.escape(name)}==\S+.*--hash=sha256:", lock)
+            self.assertIsNotNone(found, f"{name} is not locked with a hash")
 
 
 import unittest
