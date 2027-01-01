@@ -34,7 +34,11 @@ class BankSourceTests(unittest.TestCase):
 
     # Unlisted banks, unknown keys and missing values are refused.
     def test_invalid_bank_tables_are_refused(self):
-        for tables in ({"C": self.BLOCK}, {"A": dict(self.BLOCK, extra=1)}, {"A": {"region": "PT"}}):
+        for tables in (
+            {"C": self.BLOCK},
+            {"A": dict(self.BLOCK, extra=1)},
+            {"A": {"region": "PT"}},
+        ):
             with self.assertRaises(BseError):
                 _bank_sources(tables, ["A"])
 
@@ -46,6 +50,7 @@ class BankSourceTests(unittest.TestCase):
 
             def _execute(self, sql, params=()):
                 return [(1,)] if "sqlite_master" in sql else self.rows
+
         _require_one_currency(Repo([("EUR",)]))
         with self.assertRaises(BseError):
             _require_one_currency(Repo([("EUR",), ("USD",)]))
@@ -76,7 +81,9 @@ class UpdateFolderTests(unittest.TestCase):
 
     def handle(self, path):
         with contextlib.redirect_stdout(io.StringIO()):
-            return intake.handle(self.settings, path, intake.BUDGET, self.folder, environ=self.env.environ)
+            return intake.handle(
+                self.settings, path, intake.BUDGET, self.folder, environ=self.env.environ
+            )
 
     def amounts(self):
         return self.repo._execute("SELECT description,amount_per_frequency_minor FROM budget_item")
@@ -91,13 +98,29 @@ class UpdateFolderTests(unittest.TestCase):
 
     # Add, change and delete are applied, filed under processed, backed up and versioned.
     def test_budget_changes_are_applied_and_recorded(self):
-        self.assertEqual("processed", self.handle(self.workbook("a.xlsx", self.ADD,
-                                                                ("add", "income", None, "Pay", None, None, None, 900))))
-        self.assertEqual("processed", self.handle(self.workbook(
-            "b.xlsx", ("change", "item", None, "Food", "Grocery", "Grocery", None, 150))))
+        self.assertEqual(
+            "processed",
+            self.handle(
+                self.workbook(
+                    "a.xlsx", self.ADD, ("add", "income", None, "Pay", None, None, None, 900)
+                )
+            ),
+        )
+        self.assertEqual(
+            "processed",
+            self.handle(
+                self.workbook(
+                    "b.xlsx", ("change", "item", None, "Food", "Grocery", "Grocery", None, 150)
+                )
+            ),
+        )
         self.assertEqual([("Food", 15000)], self.amounts())
-        self.assertEqual("processed", self.handle(self.workbook(
-            "c.xlsx", ("delete", "item", None, "Food", "Grocery", "Grocery"))))
+        self.assertEqual(
+            "processed",
+            self.handle(
+                self.workbook("c.xlsx", ("delete", "item", None, "Food", "Grocery", "Grocery"))
+            ),
+        )
         self.assertEqual([], self.amounts())
         self.assertGreaterEqual(len(history.versions(self.repo)), 3)
         self.assertEqual(3, len(list((self.folder / "processed").glob("*.xlsx"))))
@@ -105,7 +128,9 @@ class UpdateFolderTests(unittest.TestCase):
 
     # One bad row changes nothing; the note names the row but no values.
     def test_bad_row_rejects_the_whole_file(self):
-        path = self.workbook("a.xlsx", self.ADD, ("add", "item", None, "Secret", "Nowhere", "Grocery", "Monthly", 1))
+        path = self.workbook(
+            "a.xlsx", self.ADD, ("add", "item", None, "Secret", "Nowhere", "Grocery", "Monthly", 1)
+        )
         self.assertEqual("errors", self.handle(path))
         self.assertEqual([], self.amounts())
         note = next((self.folder / "errors").glob("*.txt")).read_text(encoding="utf-8")
@@ -138,8 +163,10 @@ class UpdateFolderTests(unittest.TestCase):
         ws = wb[budget_updates.SHEET]
         ws["A2"], ws["H2"] = "change", 175
         wb.save(path)
-        self.assertEqual({"add": 0, "change": 1, "delete": 0},
-                         budget_updates.apply_workbook(self.repo, path, "EUR"))
+        self.assertEqual(
+            {"add": 0, "change": 1, "delete": 0},
+            budget_updates.apply_workbook(self.repo, path, "EUR"),
+        )
         self.assertEqual([("Food", 17500)], self.amounts())
 
 
@@ -147,11 +174,21 @@ class DocumentationLinkTests(unittest.TestCase):
     # The home page and the manual link only to files and headings that exist.
     def test_manual_links_resolve(self):
         root = Path(__file__).resolve().parents[2]
-        for name in ("README.md", "docs/README.md"):
+        for name in (
+            "README.md",
+            "docs/user_manual/user_manual_home.md",
+            "docs/user_manual/user-manual.md",
+            "docs/user_manual/user-settings-recommendations.md",
+        ):
             text = (root / name).read_text(encoding="utf-8")
-            for target, anchor in re.findall(r"\]\((docs/README\.md|)#([a-z-]+)\)", text):
+            for target, anchor in re.findall(
+                r"\]\((docs/user_manual/user-manual\.md|)#([a-z-]+)\)", text
+            ):
                 page = (root / (target or name)).read_text(encoding="utf-8")
-                headings = [h.strip().lower().replace(" ", "-") for h in re.findall(r"^#+ (.+)$", page, re.M)]
+                headings = [
+                    h.strip().lower().replace(" ", "-")
+                    for h in re.findall(r"^#+ (.+)$", page, re.M)
+                ]
                 self.assertIn(anchor, headings, f"{name}: #{anchor}")
         self.assertIn("## Usage Instructions", (root / "README.md").read_text(encoding="utf-8"))
 

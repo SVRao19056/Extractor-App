@@ -30,6 +30,8 @@ from bse.privacy.rules import (
 )
 from bse.privacy.scanner import PiiScanner
 from bse.settings import read_config
+
+EXIT_FILE_ERROR = 3
 from helpers import HOLDER, PROJECT, key
 import base64
 
@@ -525,10 +527,34 @@ class CliTests(unittest.TestCase):
         settings = env.settings()
         ctx = env.context(settings)
         with patch.object(cli, "_load", return_value=settings), patch.dict(os.environ, env.environ):
-            # cmd_extract run_extract BseError
-            args = SimpleNamespace(env="dev", user_settings=None, file="x.xlsx", dry_run=True, bank=None)
-            with patch.object(cli, "run_extract", side_effect=BseError("E-FILE-PATH")), patch("sys.stderr", io.StringIO()):
-                self.assertEqual(cli.cmd_extract(args), 3)
+            # cmd_extract run_extract BseError: non-interactive default (Enter) + every configured bank
+            from bse import bank as bse_bank
+
+            configured_banks = tuple(settings.banks)
+            real_ask_bank = bse_bank.ask_bank
+            with (
+                patch.object(
+                    cli,
+                    "ask_bank",
+                    side_effect=lambda cfg, fn, **kw: real_ask_bank(cfg, fn, ask=lambda _: "", **kw),
+                ) as mock_ask,
+                patch.object(cli, "run_extract", side_effect=BseError("E-FILE-PATH")),
+                patch("sys.stderr", io.StringIO()),
+            ):
+                default_args = SimpleNamespace(env="dev", user_settings=None, file="x.xlsx", dry_run=True, bank=None)
+                self.assertEqual(cli.cmd_extract(default_args), EXIT_FILE_ERROR)
+                if len(configured_banks) > 1:
+                    mock_ask.assert_called_once()
+                for bank_name in configured_banks:
+                    with self.subTest(bank=bank_name):
+                        bank_args = SimpleNamespace(
+                            env="dev",
+                            user_settings=None,
+                            file="x.xlsx",
+                            dry_run=True,
+                            bank=bank_name,
+                        )
+                        self.assertEqual(cli.cmd_extract(bank_args), EXIT_FILE_ERROR)
 
             # cmd_watch KeyboardInterrupt and BseError
             wargs = SimpleNamespace(env="dev", user_settings=None, poll_seconds=5, bank=None)

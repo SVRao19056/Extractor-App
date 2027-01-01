@@ -1,4 +1,4 @@
-# Extraction App
+﻿# Extraction App
 
 ## Executive summary
 
@@ -9,10 +9,13 @@ The app is designed to reduce manual handling, keep customer and personal inform
 Current budgeting/reporting additions include persisted major/minor categories, editable budget items and income, monthly income/expenditure and rolling statement summaries, and Excel report placement with configurable report directories. Reports are named `MMM.xlsx`, `MMM-DD.xlsx`, or `MMM-DD_##.xlsx` so repeated runs do not overwrite earlier output.
 
 ## Usage Instructions
-- [User manual](docs/README.md): loading statements and updating data
-  - [Unmatched items](docs/README.md#unmatched-items)
-  - [Budget updates](docs/README.md#budget-updates)
-  - [Tracking processed, errors and quarantine](docs/README.md#tracking-a-file)
+- [User manual home (Setup & Execution Order)](docs/user_manual/user_manual_home.md): step-by-step setup and documentation index
+  - [User settings & local secret storage](docs/user_manual/user-settings-recommendations.md): external paths, `user_settings.yaml`, custom PII rules, and OS vaults
+  - [Core CLI & workflow manual](docs/user_manual/user-manual.md): loading statements and updating data
+    - [Unmatched items](docs/user_manual/user-manual.md#unmatched-items)
+    - [Budget updates](docs/user_manual/user-manual.md#budget-updates)
+    - [Tracking processed, errors and quarantine](docs/user_manual/user-manual.md#tracking-a-file)
+
 
 ## Leadership resources
 
@@ -39,7 +42,7 @@ All middleware and backend code is verified against automated static and runtime
 * **Static Leak Prevention:** `python scripts/bse_local.py lint` blocks unclosed files (`SIM115`), mutable defaults (`B006`), method-level `lru_cache` leaks (`B019`), global state mutations (`PLW0603`), and unsafe `async` patterns (`ASYNC`).
 * **Automated CI Matrix:** [`.github/workflows/memory-quality-gate.yml`](.github/workflows/memory-quality-gate.yml) runs all quality gates across Ubuntu, macOS, and Windows on every PR and branch push, uploading `tracemalloc` and `memray` flamegraph artifacts on failure.
 
-For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)** (and the documentation index in **[`docs/README.md`](docs/README.md)**).
+For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)** (and the documentation index in **User manual: [docs/user_manual/user_manual_home.md](../docs/user_manual/user_manual_home.md).**).
 
 
 ## Local developer testing
