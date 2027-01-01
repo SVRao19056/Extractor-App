@@ -8,11 +8,13 @@ For every application change in this repository:
 - Do not report success until the relevant tests and coverage command complete successfully.
 - Apply this policy to all applications in this repository, not only the application being edited.
 
-## Resource lifecycle and deterministic cleanup
-
-- **Zero-leak mandate:** Never rely on Python's garbage collector (`__del__`) to close database connections, file handles, sockets, or HTTP sessions.
-- **SQLite connections:** Never use `with sqlite3.connect(...) as conn:` alone, as it only manages transactions and leaves the connection open. Always wrap connections in `contextlib.closing()` or an explicit `try...finally: conn.close()` block.
-- **Explicit ownership:** Any class that opens or holds a stateful resource (such as a database connection, background thread, or temporary file) must implement context manager methods (`__enter__` / `__exit__`) or an explicit `.close()` method.
+## Usage Instructions
+- [User manual home (Setup & Execution Order)](docs/user_manual/user_manual_home.md): step-by-step setup and documentation index
+  - [User settings & local secret storage](docs/user_manual/user-settings-recommendations.md): external paths, `user_settings.yaml`, custom PII rules, and OS vaults
+  - [Core CLI & workflow manual](docs/user_manual/user-manual.md): loading statements and updating data
+    - [Unmatched items](docs/user_manual/user-manual.md#unmatched-items)
+    - [Budget updates](docs/user_manual/user-manual.md#budget-updates)
+    - [Tracking processed, errors and quarantine](docs/user_manual/user-manual.md#tracking-a-file)
 
 ## Test isolation and verification gates
 
@@ -37,7 +39,8 @@ All middleware and backend code is verified against automated static and runtime
 For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)**.
 
 ## Security notes
-- Hashing and dependency rules: [docs/security_policy.md](docs/security_policy.md).
+For full test specifications, local profiling commands, and CI workflow details, see **[`docs/memory_safety.md`](docs/memory_safety.md)** (and the user manual index in **[`docs/user_manual/user_manual_home.md`](docs/user_manual/user_manual_home.md)**).
+
 - Memory safety rules, leak regression tests, and CI quality gates: [docs/memory_safety.md](docs/memory_safety.md).
 
 ## Commit messages

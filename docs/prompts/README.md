@@ -77,3 +77,9 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-069 | 69_step_by_step_manual.md | Step-by-step user manual |
 | P-070 | 70_bank_onboarding.md | Bank onboarding, per-bank mapping and other regions |
 | P-071 | 71_yaml_and_account_profiles.md | YAML configuration and bank-account profiles |
+
+| P-072 | 72_security_review_and_sql_identifier_guard.md | Security review and SQL identifier guard |
+| P-073 | 73_backup_timestamp_collision_fix.md | Backup timestamp collision fix |
+| P-074 | 74_csprng_retry_jitter.md | CSPRNG retry jitter |
+| P-075 | 75_security_invariants_and_agent_rules.md | Security invariants and agent rules |
+| P-076 | 76_user_manual_and_backup_sequence.md | User manual organization, agent rules, and monotonic backup sequence |
