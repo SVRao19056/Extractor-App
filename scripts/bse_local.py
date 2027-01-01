@@ -20,8 +20,8 @@ SRC = ROOT / "application" / "src"
 def read_env_file(path: Path) -> dict:
     """Parse the 'export NAME=value' lines written by 'bse keys init'."""
     values = {}
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        line = line.strip().removeprefix("export ")
+    for raw_line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip().removeprefix("export ")
         name, separator, value = line.partition("=")
         if separator and name.startswith("BSE_"):
             values[name] = value.strip().strip("\"'")

@@ -5,11 +5,10 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import openpyxl
-from helpers import Env
-
 from bse import cli, history
 from bse.persistence import open_repository
 from bse.report_workbook import create_report
+from helpers import Env
 
 
 class HistoryTests(unittest.TestCase):

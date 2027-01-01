@@ -67,5 +67,11 @@ markers = [
 
 [tool.ruff.lint.per-file-ignores]
 "application/src/bse/identity/*.py" = []
-
+"application/tests/test_units.py" = []
+"application/tests/*.py" = ["PLC0415", "PLR2004", "F811", "PLR0915", "PLR0402", "SIM117", "F841", "E731"]
+"application/src/bse/*.py" = ["PLC0415", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "PLW2901", "B023", "B905", "E741", "F401", "F841", "SIM102", "SIM105", "SIM117", "SIM300"]
+"application/src/bse/parsing/*.py" = ["PLR0911", "PLR0912", "PLR0913", "PLR0917", "PLR2004", "B905", "E741"]
+"application/src/bse/privacy/*.py" = ["PLR0912", "PLR0913", "PLR0917", "PLR2004", "B905"]
+"application/src/bse/storage/*.py" = ["PLR0912", "PLR0913", "PLR0917", "PLR2004", "B905", "SIM105", "SIM117"]
+"scripts/*.py" = ["PLC0415", "PLR2004", "PLW1510", "E702", "E741"]
 

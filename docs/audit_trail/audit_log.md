@@ -232,6 +232,10 @@ No PII or raw statement values are recorded here.
 
 | 217 | 2026-12-31 | Gemini | File created / File changed | Added AST security invariant tests (application/tests/test_security_invariants.py), updated AGENTS.md with Security & Cryptographic Hygiene Invariants, zero-padded backup collision suffixes (-{attempt:03d}) in application/src/bse/backup.py, updated docs/fixes/BUG-01-backup-timestamp-collision.md, and recorded docs/prompts/75_security_invariants_and_agent_rules.md. Verified locally on Windows (.venv): lint passed and full test suite passed (290 tests, 2 skipped). | P-075 |
 
+| 218 | 2027-01-01 | Gemini | File created / File moved / File changed | Reorganized user manual into docs/user_manual/ (user_manual_home.md, user-manual.md, user-settings-recommendations.md), updated root README.md and application/README.md links, added external settings path and no-magic-literals constant naming rules to AGENTS.md, replaced backup timestamp tie-breaker with monotonic sequence counter in application/src/bse/backup.py, updated test_intake.py and non-blocking multi-bank CLI coverage in test_units.py, and recorded docs/prompts/76_user_manual_and_backup_sequence.md. Verified locally on Windows (.venv): full check suite passed (290 tests, 2 skipped). | P-076 |
+
+| 219 | 2027-01-01 | Copilot | File created / File changed | Fixed all 42 Ruff diagnostics in application/tests/test_units.py, split the large CLI test into three focused tests, moved inline imports to the top level, removed duplicate imports and the unused context assignment, and resolved the repository-wide Ruff diagnostics reported by the strict devtool check. Added docs/prompts/77_audit_and_prompt_documentation.md and updated docs/prompts/README.md. Verified with `python -X tracemalloc -W error scripts/devtool.py check`: 292 tests passed, 2 skipped. | P-077 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.

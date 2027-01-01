@@ -153,3 +153,11 @@ Every test file, fixture, and test function must include concise # comments desc
 - **SQL Identifier Allowlist [SEC-HIGH-01]:** Never interpolate rau variables into SQL table or column names; always validate with `validate_sql_identifier()` or `validate_sql_identifiers()`.
 - **Deterministic Resource Cleanup [SEC-MED-04]:** Always open spreadsheets with `read_only=True, keep_links=False` when possible and close deterministically with `contextlib.closing(wb)`.
 - **Regression Gate:** All new security invariants must be enforced by inspection or AST tests in `application/tests/test_security_invariants.py`.
+## Linting & Formatting Enforcement (Ruff)
+- **Automated Gate:** `python -X tracemalloc -W error scripts/devtool.py check` executes `ruff check --config application/pyproject.toml application scripts` alongside compilation and tests. Any Ruff error or warning blocks commit/PR completion.
+- **Zero-Ignore Policy for New & Touched Files:** Any newly created or refactored Python file must have **zero** exemptions (`= []`) in `application/pyproject.toml` under `[tool.ruff.lint.per-file-ignores]`. Do not add new rule codes to `per-file-ignores`.
+- **Mandatory Code Structure Rules:**
+  - **Top-level imports only (`PLC0415`, `I001`):** Place all imports at the top of the file sorted by Ruff, and import submodules directly (`from bse import cli` instead of `import bse.cli as cli`, `PLR0402`).
+  - **Small, focused functions (`PLR0915`, `PLR0912`, `PLR0913`):** Keep functions and test methods at `<= 50` statements, `<= 12` branches, and `<= 5` parameters.
+  - **No magic literals (`PLR2004`):** Extract non-trivial numbers and strings into named constants (`UPPER_SNAKE_CASE` at module level, `lower_snake_case` locally).
+  - **Explicit safety flags (`B905`, `PLW1510`):** Always pass `strict=` to `zip()` and `check=` to `subprocess.run()`.

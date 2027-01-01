@@ -31,7 +31,7 @@ class ReleaseTests(unittest.TestCase):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True).stdout
 
     def records(self, *tables):
-        for (_, name), rows in zip(release.RECORDS, tables):
+        for (_, name), rows in zip(release.RECORDS, tables, strict=False):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("\n".join(rows) + "\n", encoding="utf-8")

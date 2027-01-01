@@ -8,6 +8,12 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+import yaml
+from bse.audit import AuditLogger
+from bse.errors import BseError
+from bse.persistence import open_repository
+from bse.persistence.sqlite import SqliteRepository
+from bse.settings import load_keys
 from helpers import (
     ACCOUNT,
     HEADINGS,
@@ -15,18 +21,12 @@ from helpers import (
     PROJECT,
     TXNS,
     Env,
+    edit_config,
     key,
     make_workbook,
+    write_yaml,
     zip_with_extra,
 )
-
-from bse.audit import AuditLogger
-from bse.errors import BseError
-from bse.persistence import open_repository
-from bse.persistence.sqlite import SqliteRepository
-from bse.settings import load_keys
-import yaml
-from helpers import ACCOUNT, HOLDER, HEADINGS, PROJECT, TXNS, Env, key, make_workbook, zip_with_extra, edit_config, write_yaml
 
 
 class Base(unittest.TestCase):
@@ -313,7 +313,10 @@ class LoadTests(Base):
     def test_after_success_delete_and_archive(self):
         for rule in ("delete", "archive"):
             e = self.make_env()
-            edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d["files"].update(after_success=rule))
+            edit_config(
+                e.cfg / "settings" / "dev.yaml",
+                lambda d, selected=rule: d["files"].update(after_success=selected),
+            )
             e.workbook()
             self.assertEqual(e.run("statement.xlsx").status, "COMPLETED")
             self.assertFalse((e.inbox / "statement.xlsx").exists())
@@ -512,7 +515,6 @@ class ConfigTests(Base):
 
     # Verifies user_settings.toml cannot override disallowed sections or forbidden locale overrides.
     def test_user_layer_allow_list(self):  # T-10, SEC-10
-        from bse.settings import load_settings
         for extra, code in [('database: {path: /tmp/x}', "E-CFG-NOT-ALLOWED"),
                             ('hashing: {token_hex_len: 8}', "E-CFG-NOT-ALLOWED"),
                             ('logging: {level: DEBUG}', "E-CFG-NOT-ALLOWED"),
@@ -841,7 +843,6 @@ class RemainingCoverageTests(Base):
     # Verifies read_config, _check_keys, _decode_key, _validate mutations and build_context validation edge cases.
     def test_settings_and_context_validation_edges(self):
         from bse.context import _date_formats_ok, build_context
-        from bse.settings import _check_keys, _decode_key, _validate, read_config
         from bse.errors import BseError
         from bse.settings import _check_keys, _decode_key, _validate, read_config
         e = self.make_env()

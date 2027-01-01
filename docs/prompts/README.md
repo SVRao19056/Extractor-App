@@ -83,3 +83,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-074 | 74_csprng_retry_jitter.md | CSPRNG retry jitter |
 | P-075 | 75_security_invariants_and_agent_rules.md | Security invariants and agent rules |
 | P-076 | 76_user_manual_and_backup_sequence.md | User manual organization, agent rules, and monotonic backup sequence |
+| P-077 | 77_audit_and_prompt_documentation.md | Audit and prompt documentation |

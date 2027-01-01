@@ -1,13 +1,13 @@
 """Cross-platform memory regression test suite for middleware components."""
 
-from collections import deque
-from collections.abc import Callable
 import gc
-from pathlib import Path
 import sys
 import tracemalloc
 import unittest
 import weakref
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
 
 DIAGNOSTICS_DIR = Path("memory-diagnostics")
 

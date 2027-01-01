@@ -9,8 +9,8 @@ Outputs: Re-exported public symbols listed in __all__.
 
 from .crypto import PasswordHasher, decrypt_text, encrypt_text, keyed_hash, totp_code
 from .errors import (
-    CodedIdentityError,
     ERROR_CATALOG,
+    CodedIdentityError,
     RetryPolicy,
     map_aegis_error,
     retry_recoverable,

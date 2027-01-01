@@ -36,7 +36,7 @@ class CliWorkflowTests(unittest.TestCase):
         self.manual = manual_workbook(self.home / "manual.xlsx")
 
     def run_bse(self, *args, expect=0) -> str:
-        done = subprocess.run([sys.executable, str(RUNNER), *map(str, args)], env=self.env,
+        done = subprocess.run([sys.executable, str(RUNNER), *map(str, args)], check=False, env=self.env,
                               capture_output=True, text=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
         self.assertEqual(expect, done.returncode, f"{args}\n{done.stdout}\n{done.stderr}")
         return done.stdout + done.stderr

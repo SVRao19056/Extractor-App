@@ -15,9 +15,6 @@ from dataclasses import dataclass
 from typing import Callable
 
 import httpx
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import mldsa
-
 from aegis_pqc_iam.crypto import AES256_KEY_BYTES
 from aegis_pqc_iam.exceptions import AegisIAMError, IdentityProviderError
 from aegis_pqc_iam.models import (
@@ -28,6 +25,8 @@ from aegis_pqc_iam.models import (
 )
 from aegis_pqc_iam.okta_adapter import OktaConfig, OktaIdentityAdapter
 from aegis_pqc_iam.service import IdentityEnrollmentService
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import mldsa
 
 from .audit import IdentityAuditLogger
 from .crypto import keyed_hash

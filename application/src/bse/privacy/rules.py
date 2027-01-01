@@ -176,7 +176,7 @@ def _probe_regexes(items: list[tuple[str, str, int]]) -> None:
     if not items:
         return
     try:
-        done = subprocess.run([sys.executable, "-I", "-c", _CHILD], input=json.dumps(items), text=True,
+        done = subprocess.run([sys.executable, "-I", "-c", _CHILD], check=False, input=json.dumps(items), text=True,
                               capture_output=True, timeout=5)
         lines = dict(l.split() for l in done.stdout.splitlines() if l.strip())
     except subprocess.TimeoutExpired as exc:

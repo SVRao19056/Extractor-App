@@ -31,7 +31,6 @@ from aegis_pqc_iam.exceptions import (  # noqa: E402
     VerificationError,
 )
 from aegis_pqc_iam.models import AuthenticatorType  # noqa: E402
-
 from bse.identity import (  # noqa: E402
     AegisOktaBridge,
     CodedIdentityError,
