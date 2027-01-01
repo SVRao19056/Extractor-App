@@ -27,7 +27,7 @@ from aegis_pqc_iam.models import (
 
 from .audit import IdentityAuditLogger
 from .crypto import PasswordHasher, decrypt_text, encrypt_text, keyed_hash, totp_verify
-from .errors import CodedIdentityError, ERROR_CATALOG, retry_recoverable
+from .errors import ERROR_CATALOG, CodedIdentityError, retry_recoverable
 from .okta_bridge import AegisOktaBridge, OktaBridgeConfig
 
 

@@ -37,7 +37,7 @@ def parse(text: str) -> list[dict]:
         cells = [match.group(1), *(c.strip() for c in match.group(2).split("|"))]
         if len(cells) != len(COLUMNS) or cells[5] not in ("Merged", "Not merged", "Open"):
             raise ReleaseError(f"{cells[0]}: expected {len(COLUMNS)} columns and a status Merged, Not merged or Open")
-        items.append(dict(zip(COLUMNS, cells)))
+        items.append(dict(zip(COLUMNS, cells, strict=False)))
     return items
 
 

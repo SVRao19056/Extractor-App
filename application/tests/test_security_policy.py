@@ -80,12 +80,6 @@ class SecurityPolicyTests(unittest.TestCase):
             name = re.split(r"[^A-Za-z0-9_.-]", requirement, maxsplit=1)[0]   # without version or marker
             found = re.search(rf"(?im)^{re.escape(name)}==\S+.*--hash=sha256:", lock)
             self.assertIsNotNone(found, f"{name} is not locked with a hash")
-
-
-import unittest
-from pathlib import Path
-
-
 class IdentityNdocPolicyTests(unittest.TestCase):
     """Enforces SEC-DOC-01 NDOC module header tags across bse.identity."""
 

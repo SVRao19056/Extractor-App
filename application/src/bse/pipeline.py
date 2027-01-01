@@ -10,10 +10,10 @@ from pathlib import Path
 from . import __version__, logs
 from .audit import AuditLogger, current_actor
 from .backup import backup_database
-from .onboarding import settings_for_statement
 from .bank import enrol, resolve_bank, source_hash, verify_account
 from .context import SourceContext, build_context
 from .errors import BseError
+from .onboarding import settings_for_statement
 from .parsing.dates import parse_local_datetime, parse_period
 from .parsing.header_block import extract_header_block
 from .parsing.money import parse_money

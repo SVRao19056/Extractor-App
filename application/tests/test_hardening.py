@@ -11,15 +11,14 @@ import openpyxl
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from helpers import Env
-from test_budget import workbook as budget_workbook
-
 from bse import budget, cli, mapping
 from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.pipeline import _error_name
 from bse.report_workbook import create_report
 from bse.watcher import watch_inbox
+from helpers import Env
+from test_budget import workbook as budget_workbook
 
 VODAFONE = "DD-VODAFONE PORTUGAL-COM. PESS"
 

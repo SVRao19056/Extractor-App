@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import base64
+import contextlib
 import json
 import os
 import re
@@ -19,15 +19,14 @@ from . import __version__, categories, history, logs, mapping
 from . import budget as budget_model
 from .audit import AuditLogger, current_actor
 from .backup import backup_database
-from .onboarding import accounts, onboard
-from .report_scope import scoped_database
-from .configfile import parse_config, toml_to_yaml
 from .bank import ask_bank, fill_source, resolve_bank, source_hash, unsourced
 from .budget import _add_masters, import_workbook
 from .budget_updates import apply_workbook, write_template
+from .configfile import parse_config, toml_to_yaml
 from .context import build_context
 from .errors import BseError
-from .mapping import import_bank_mapping, build_scanner, import_corrections, seed_from_workbook
+from .mapping import build_scanner, import_bank_mapping, import_corrections, seed_from_workbook
+from .onboarding import accounts, onboard
 from .persistence import open_repository
 from .persistence.sqlite import SqliteRepository
 from .pipeline import run_extract
@@ -35,6 +34,7 @@ from .privacy.hasher import PiiHasher
 from .privacy.rules import builtin_rules, region_rules, user_rules
 from .report_check import check_report
 from .report_naming import next_report_path
+from .report_scope import scoped_database
 from .report_workbook import create_verified_report
 from .settings import load_keys, load_settings
 from .watcher import watch_inbox

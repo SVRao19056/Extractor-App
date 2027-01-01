@@ -40,8 +40,10 @@ def pt(minor: int) -> str:
     return f"{sign}{euros:,}".replace(",", ".") + f",{cents:02d}"
 
 
-def make_workbook(path: Path, *, currency="EUR", headings=None, txns=None, holder=HOLDER, account=ACCOUNT,
-                  amount_override=None, extra_rows=None) -> Path:
+def make_workbook(  # noqa: PLR0913
+    path: Path, *, currency="EUR", headings=None, txns=None, holder=HOLDER, account=ACCOUNT,
+    amount_override=None, extra_rows=None
+) -> Path:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Synthetic statement.xls"
@@ -84,8 +86,10 @@ def edit_config(path, change) -> None:
 class Env:
     """A throw-away config directory, inbox, quarantine and SQLite database."""
 
-    def __init__(self, region="PT", currency="EUR", profile="pt_montepio_v1", user_words=None, user_regex=None,
-                 limits=None, pii_action=None, extra_user=""):
+    def __init__(  # noqa: PLR0913, PLR0917
+        self, region="PT", currency="EUR", profile="pt_montepio_v1", user_words=None, user_regex=None,
+        limits=None, pii_action=None, extra_user=""
+    ):
         self.tmp = Path(tempfile.mkdtemp(prefix="bse_test_"))
         self.cfg = self.tmp / "config"
         for d in ("profiles", "regions", "reference", "settings"):
@@ -93,7 +97,8 @@ class Env:
         self.inbox, self.quarantine = self.tmp / "inbox", self.tmp / "quarantine"
         self.errors = self.tmp / "errors"
         self.db = self.tmp / "data" / "test.sqlite3"
-        self.inbox.mkdir(); (self.tmp / "data").mkdir(mode=0o700)
+        self.inbox.mkdir()
+        (self.tmp / "data").mkdir(mode=0o700)
         write_yaml(self.cfg / "settings" / "dev.yaml", {
             "schema_version": 1, "environment": {"name": "dev"},
             "database": {"driver": "sqlite", "path": self.db.as_posix()},

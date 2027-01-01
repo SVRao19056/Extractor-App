@@ -4,7 +4,8 @@ from __future__ import annotations
 import inspect
 import unittest
 
-from bse.identity import CodedIdentityError, RetryPolicy, errors as identity_errors, retry_recoverable
+from bse.identity import CodedIdentityError, RetryPolicy, retry_recoverable
+from bse.identity import errors as identity_errors
 
 
 class IdentityErrorsTests(unittest.TestCase):

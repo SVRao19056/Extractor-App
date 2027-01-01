@@ -7,13 +7,12 @@ import zipfile
 from pathlib import Path
 
 import openpyxl
-from helpers import Env
-
 from bse import budget_updates, history, intake
 from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.report_workbook import _require_one_currency
 from bse.settings import _bank_sources, for_bank
+from helpers import Env
 
 
 class BankSourceTests(unittest.TestCase):

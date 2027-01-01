@@ -127,7 +127,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length", "0"))
         fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
-        value = lambda name: fields.get(name, [""])[0]
+
+        def value(name):
+            return fields.get(name, [""])[0]
 
         if self.path == "/register":
             try:

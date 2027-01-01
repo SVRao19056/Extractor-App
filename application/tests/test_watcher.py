@@ -6,8 +6,6 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from helpers import Env
-
 from bse.errors import BseError
 from bse.pipeline import RunResult
 from bse.watcher import watch_inbox
@@ -177,7 +175,6 @@ class WatcherTests(unittest.TestCase):
     # A wrong workbook in unmatched_items is filed under errors with a reason, both directly and by the watcher.
     def test_bad_update_workbook_is_filed_under_errors(self):
         import openpyxl
-
         from bse import intake
 
         folder = self.env.inbox / intake.UNMATCHED

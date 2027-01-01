@@ -8,10 +8,11 @@
 # ==============================================================================
 
 import gc
-from pathlib import Path
 import sys
 import tracemalloc
 from collections.abc import Callable, Generator
+from pathlib import Path
+
 import pytest
 
 DIAGNOSTICS_DIR = Path("memory-diagnostics")
