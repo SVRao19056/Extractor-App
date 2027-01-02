@@ -15,6 +15,7 @@ from .errors import (
     map_aegis_error,
     retry_recoverable,
 )
+from .network import NetworkGuard, UpdateChecker
 from .okta_bridge import AegisOktaAdapter, AegisOktaBridge, OktaBridgeConfig
 from .ports import IdentityProviderPort, OfflineLocalAdapter
 from .service import (
@@ -39,6 +40,8 @@ __all__ = (
     "AegisOktaBridge",
     "AegisOktaAdapter",
     "OktaBridgeConfig",
+    "NetworkGuard",
+    "UpdateChecker",
     "IdentityProviderPort",
     "OfflineLocalAdapter",
     "IdentityPolicy",

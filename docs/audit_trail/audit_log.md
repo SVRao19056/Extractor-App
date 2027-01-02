@@ -245,6 +245,10 @@ No PII or raw statement values are recorded here.
 
 | 224 | 2027-01-02 | Copilot | File created / File changed | Started low-severity Ruff cleanup: combined nested context managers, replaced suppressible exception blocks, and made subprocess checking explicit. Added P-081 and a detailed fix report; no database migration. | P-081 |
 
+| 225 | 2027-01-02 | Copilot | File created / File changed | Started P-082 offline-network and AI-hacking hardening with a fail-closed NetworkGuard and lifecycle-managed TLS update checker. | P-082 |
+
+| 226 | 2027-01-02 | Copilot | File created / File changed | Added P-082 stage-one network fix report, focused tests, and documented remaining hardening scope. | P-082 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.
