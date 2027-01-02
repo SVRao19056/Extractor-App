@@ -12,7 +12,6 @@ from pathlib import Path
 
 import openpyxl
 import yaml
-
 from bse.context import build_context
 from bse.persistence import open_repository
 from bse.pipeline import run_extract

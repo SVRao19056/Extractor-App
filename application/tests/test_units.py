@@ -19,8 +19,6 @@ import hashlib
 import hmac
 
 import test_budget
-from helpers import HOLDER, PROJECT, Env, key
-
 from bse import bank, cli
 from bse.context import LocaleRules
 from bse.errors import BseError
@@ -40,6 +38,7 @@ from bse.privacy.rules import (
 )
 from bse.privacy.scanner import PiiScanner
 from bse.settings import read_config
+from helpers import HOLDER, PROJECT, Env, key
 
 EXIT_FILE_ERROR = 3
 

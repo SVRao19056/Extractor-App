@@ -4,12 +4,11 @@ import io
 import unittest
 from unittest import mock
 
-from helpers import Env
-
 from bse import cli
 from bse.bank import source_hash
 from bse.persistence import open_repository
 from bse.privacy.hasher import PiiHasher
+from helpers import Env
 
 
 class DefaultSourceTests(unittest.TestCase):

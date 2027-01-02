@@ -3,12 +3,11 @@ import io
 import unittest
 
 import openpyxl
-from helpers import Env
-
 from bse import budget, categories, summary
 from bse.cli import statement_range
 from bse.persistence import open_repository
 from bse.report_workbook import create_report
+from helpers import Env
 
 
 def workbook(path):

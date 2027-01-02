@@ -3,13 +3,12 @@ import io
 import unittest
 from unittest import mock
 
-from helpers import Env
-
 from bse import watcher
 from bse.bank import folder_names, verify_account
 from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.pipeline import run_extract
+from helpers import Env
 
 HASH_HEX_LENGTH = 64  # Test assertion for SHA-256 hexadecimal output length.
 

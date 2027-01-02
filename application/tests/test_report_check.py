@@ -5,12 +5,11 @@ from pathlib import Path
 from unittest import mock
 
 import openpyxl
-from helpers import Env
-
 from bse import report_workbook
 from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.report_check import check_report
+from helpers import Env
 
 
 def report(path, *, grocery_total=15.0):

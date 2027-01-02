@@ -6,8 +6,6 @@ from pathlib import Path
 
 import openpyxl
 import yaml
-from helpers import Env
-
 from bse import mapping
 from bse.bank import source_hash
 from bse.context import build_context
@@ -22,6 +20,7 @@ from bse.privacy.rules import builtin_rules, region_rules
 from bse.privacy.scanner import PiiScanner
 from bse.report_scope import scoped_database
 from bse.settings import load_keys
+from helpers import Env
 
 US = {"region": "US", "currency": "USD", "profile": "us_generic_v1", "overrides": {}}
 IN = {"region": "IN", "currency": "INR", "profile": "in_generic_v1", "overrides": {}}

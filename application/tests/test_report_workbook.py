@@ -9,9 +9,8 @@ import openpyxl
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from helpers import Env
-
 from bse.report_workbook import create_report
+from helpers import Env
 
 
 class ReportWorkbookTests(unittest.TestCase):
