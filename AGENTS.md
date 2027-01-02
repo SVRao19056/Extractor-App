@@ -11,6 +11,16 @@ For every application change in this repository:
 - Before any PR is created, pushed for review, or marked ready, merge the latest `main` into the
   current feature branch and resolve all conflicts. Repeat this immediately before final review
   when `main` advances. Never deliver a stale branch.
+- For every pull request, add or update a detailed report under `docs/fixes/` that records:
+  1. the PR number/link;
+  2. the affected audit-entry number(s);
+  3. the prompt-entry ID(s) that requested the change;
+  4. every code-review recommendation and the corresponding fix;
+  5. affected files;
+  6. validation commands and measured results;
+  7. whether the PR adds a database migration.
+- Apply this traceability requirement to every PR, including documentation-only and governance
+  PRs. The report must contain no PII or secret values.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.

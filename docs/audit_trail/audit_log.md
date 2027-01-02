@@ -239,6 +239,8 @@ No PII or raw statement values are recorded here.
 | 221 | 2027-01-02 | Copilot | File changed | Made PR-only delivery mandatory: changes must be made on a dedicated feature branch and never committed to, pushed to, or merged directly into main. | P-079 |
 | 220 | 2027-01-02 | Copilot | File created / File changed | Added the IdentityProviderPort 1.0 capability contract, AegisOktaAdapter compatibility export, and deterministic fail-closed OfflineLocalAdapter. Added focused lifecycle tests and verified the identity suite with 96.15% branch coverage. | P-078 |
 
+| 222 | 2027-01-02 | Copilot | File created / File changed | Added detailed PR #25 Stage 1 code-review fix report under docs/fixes, linked to audit entry 220 and P-078/P-079, and made per-PR fix-report traceability mandatory. | P-078, P-079 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.
