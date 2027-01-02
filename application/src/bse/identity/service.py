@@ -281,11 +281,19 @@ class IdentityService:
         Inputs: email, phone, password, default_mfa, methods, optional totp_secret, first/last name.
         Outputs: Opaque user_id (Okta user ID when enabled, CSPRNG token when offline).
         """
-        email = args[EMAIL_ARG_INDEX]
-        phone = args[PHONE_ARG_INDEX]
-        password = args[PASSWORD_ARG_INDEX]
-        default_mfa = args[DEFAULT_MFA_ARG_INDEX]
-        methods = args[METHODS_ARG_INDEX]
+        email = args[EMAIL_ARG_INDEX] if len(args) > EMAIL_ARG_INDEX else options.get("email")
+        phone = args[PHONE_ARG_INDEX] if len(args) > PHONE_ARG_INDEX else options.get("phone")
+        password = (
+            args[PASSWORD_ARG_INDEX] if len(args) > PASSWORD_ARG_INDEX else options.get("password")
+        )
+        default_mfa = (
+            args[DEFAULT_MFA_ARG_INDEX]
+            if len(args) > DEFAULT_MFA_ARG_INDEX
+            else options.get("default_mfa")
+        )
+        methods = (
+            args[METHODS_ARG_INDEX] if len(args) > METHODS_ARG_INDEX else options.get("methods")
+        )
         totp_secret = (
             args[TOTP_SECRET_ARG_INDEX]
             if len(args) > TOTP_SECRET_ARG_INDEX

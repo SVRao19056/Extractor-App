@@ -6,14 +6,10 @@ documentation/05_software_versions.md). Treat as a reviewed template until the T
 
 from __future__ import annotations
 
+import importlib
 import os
 from contextlib import suppress
 from datetime import date
-
-try:
-    import psycopg
-except ImportError:
-    psycopg = None
 
 from ..errors import BseError
 from .base import TXN_COLS, Repository, validate_sql_identifier, validate_sql_identifiers
@@ -33,10 +29,9 @@ class PostgresRepository(Repository):
         self._conn = None
 
     def connect(self) -> None:
-        if psycopg is None:
-            raise BseError("E-DB-CONNECT", "psycopg is not installed") from None
         c = self._cfg
         try:
+            psycopg = importlib.import_module("psycopg")
             self._conn = psycopg.connect(
                 host=c["host"],
                 port=c.get("port", 5432),
