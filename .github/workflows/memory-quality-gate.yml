@@ -36,9 +36,8 @@ jobs:
       - name: Run Ruff memory-safety rules (blocking)
         run: uv run ruff check --select SIM115,B006,B019,PLW0603,ASYNC .
 
-      # Informational: Reports full lint & docstring debt without blocking PRs while legacy code is cleaned up
-      - name: Run full Ruff & Interrogate audit (non-blocking)
-        continue-on-error: true
+      # Blocking: full Ruff and documentation debt checks
+      - name: Run full Ruff & Interrogate audit (blocking)
         run: |
           uv run ruff check .
           uv run interrogate application/src/bse/identity

@@ -249,6 +249,8 @@ No PII or raw statement values are recorded here.
 
 | 226 | 2027-01-02 | Copilot | File created / File changed | Added P-082 stage-one network fix report, focused tests, and documented remaining hardening scope. | P-082 |
 
+| 227 | 2027-01-02 | Copilot | File created / File changed | Added P-083 root-cause analysis for CI/CD Ruff violations and made full Ruff plus documentation checks blocking in the memory-quality workflow. | P-083 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.
