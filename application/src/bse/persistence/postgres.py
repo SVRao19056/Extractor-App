@@ -6,6 +6,7 @@ documentation/05_software_versions.md). Treat as a reviewed template until the T
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from datetime import date
 
 from ..errors import BseError
@@ -100,7 +101,5 @@ class PostgresRepository(Repository):
         self._execute("COMMIT")
 
     def rollback(self):
-        try:
+        with suppress(Exception):
             self._conn.execute("ROLLBACK")
-        except Exception:  # noqa: BLE001
-            pass

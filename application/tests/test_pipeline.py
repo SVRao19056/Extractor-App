@@ -582,8 +582,9 @@ class ConfigTests(Base):
     def test_postgres_requires_verified_tls_except_localhost(self):
         e = Env()
         self.addCleanup(e.cleanup)
-        pg = lambda host, ssl: edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d.update(
-            database={"driver": "postgres", "host": host, "dbname": "x", "user": "u", "sslmode": ssl}))
+        def pg(host, ssl):
+            return edit_config(e.cfg / "settings" / "dev.yaml", lambda d: d.update(
+                    database={"driver": "postgres", "host": host, "dbname": "x", "user": "u", "sslmode": ssl}))
         pg("db.example.com", "disable")
         with self.assertRaises(BseError):
             e.settings()
@@ -831,9 +832,11 @@ class RemainingCoverageTests(Base):
         logger = AuditLogger(repo, load_keys(e.environ).audit_key)
         with self.assertRaises(ValueError):
             logger.event("NO_SUCH_EVENT", "r1")
-        with mock.patch.object(repo, "audit_insert", side_effect=BseError("E-DB-WRITE")):
-            with self.assertRaises(BseError):
-                logger.event("RUN_DRY", "r1")
+        with (
+            mock.patch.object(repo, "audit_insert", side_effect=BseError("E-DB-WRITE")),
+            self.assertRaises(BseError),
+        ):
+            logger.event("RUN_DRY", "r1")
         con = sqlite3.connect(e.db)
         con.execute("INSERT INTO audit_event (event_ts,run_id,actor,event_type,detail_json,prev_hash,event_hash) "
                     "VALUES ('2026-01-01T00:00:00Z','r','a','RUN_DRY','{not-json','0','0')")

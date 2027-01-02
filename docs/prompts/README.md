@@ -87,3 +87,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-078 | 78_identity_stage1_provider_architecture.md | Identity Stage 1 provider architecture and PR #25 review fixes |
 | P-079 | 79_pr_only_delivery_and_merge_sequence.md | PR-only delivery and serial merge sequencing |
 | P-080 | 80_ruff_high_severity_fix.md | Ruff critical, high, and medium fixes |
+| P-081 | 81_ruff_low_severity_fix.md | Ruff low-severity fixes |

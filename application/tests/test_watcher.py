@@ -45,9 +45,11 @@ class WatcherTests(unittest.TestCase):
                 else:
                     raise KeyboardInterrupt
 
-            with patch("bse.watcher.time.sleep", side_effect=sleep):
-                with self.assertRaises(KeyboardInterrupt):
-                    watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+            with (
+                patch("bse.watcher.time.sleep", side_effect=sleep),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
 
         extract.assert_called_once()
         self.assertTrue(extract.call_args.kwargs["defer_file_routing"])
@@ -58,10 +60,12 @@ class WatcherTests(unittest.TestCase):
     def test_failure_is_routed_to_errors_with_reason_code(self):
         self.env.workbook()
         result = RunResult("run-failure", "REJECTED", code="E-FILE-FORMAT")
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
         self.assertTrue((next(self.env.errors.glob("statement_*.xlsx.error"))).is_file())
         self.assertEqual((next(self.env.errors.glob("statement_*.xlsx.error.reason"))).read_text(encoding="utf-8").strip(),
                          "E-FILE-FORMAT")
@@ -72,10 +76,12 @@ class WatcherTests(unittest.TestCase):
         legacy = workbook.with_suffix(".xls")
         workbook.rename(legacy)
         result = RunResult("run-legacy-xls", "REJECTED", code="E-FILE-FORMAT")
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
         self.assertTrue((next(self.env.errors.glob("statement_*.xls.error"))).is_file())
         self.assertEqual((next(self.env.errors.glob("statement_*.xls.error.reason"))).read_text(encoding="utf-8").strip(),
                          "E-FILE-FORMAT")
@@ -84,10 +90,12 @@ class WatcherTests(unittest.TestCase):
     def test_processed_file_keeps_original_name(self):
         self.env.workbook()
         result = RunResult("run-completed", "COMPLETED")
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
         processed = self.env.tmp / "processed"
         self.assertTrue((processed / "statement.xlsx.processed").is_file())
 
@@ -96,10 +104,12 @@ class WatcherTests(unittest.TestCase):
         self.env.workbook()
         result = RunResult("run-partial", "COMPLETED", duplicate_rows=2,
                            duplicate_row_numbers=[18, 19])
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
 
         processed = self.env.tmp / "processed"
         routed = processed / "statement.xlsx.processed"
@@ -115,10 +125,12 @@ class WatcherTests(unittest.TestCase):
         duplicate.mkdir(parents=True, exist_ok=True)
         (duplicate / "statement.xlsx.duplicate").write_text("existing", encoding="utf-8")
         result = RunResult("collision-run", "DUPLICATE")
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
 
         self.assertTrue((duplicate / "statement.xlsx.duplicate.collision-run").is_file())
 
@@ -130,10 +142,12 @@ class WatcherTests(unittest.TestCase):
         (processed / "statement.xlsx.processed").write_text("existing", encoding="utf-8")
         result = RunResult("processed-collision", "COMPLETED", duplicate_rows=1,
                            duplicate_row_numbers=[18])
-        with patch("bse.watcher.run_extract", return_value=result), \
-             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
+        with (
+            patch("bse.watcher.run_extract", return_value=result),
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
 
         routed = processed / "statement.xlsx.processed.processed-collision"
         report = processed / "statement.xlsx.processed.processed-collision.duplicate-rows"
@@ -189,9 +203,11 @@ class WatcherTests(unittest.TestCase):
         self.assertEqual(1, len(list((folder / "errors").glob("bad__*.xlsx"))))
 
         openpyxl.Workbook().save(folder / "bad2.xlsx")
-        with patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(settings, self.env.context(settings), environ=self.env.environ)
+        with (
+            patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(settings, self.env.context(settings), environ=self.env.environ)
         note = next((folder / "errors").glob("bad2__*.txt")).read_text(encoding="utf-8")
         self.assertIn("status=errors", note)
 
@@ -227,7 +243,9 @@ class WatcherTests(unittest.TestCase):
                     raise FileNotFoundError
             return real_stat(p, *a, **kw)
 
-        with patch("pathlib.Path.stat", autospec=True, side_effect=vanished), \
-             patch("bse.watcher.time.sleep", side_effect=KeyboardInterrupt):
-            with self.assertRaises(KeyboardInterrupt):
-                watch_inbox(settings, ctx, environ=self.env.environ)
+        with (
+            patch("pathlib.Path.stat", autospec=True, side_effect=vanished),
+            patch("bse.watcher.time.sleep", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(settings, ctx, environ=self.env.environ)

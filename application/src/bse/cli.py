@@ -994,10 +994,8 @@ def main(argv: list[str] | None = None) -> int:
         reason = _change_reason(args)
         settings = None
         if reason:
-            try:
+            with contextlib.suppress(BseError):
                 settings = _load(args)
-            except BseError:
-                pass  # the command loads the same settings, reports the error and changes nothing
         if settings:
             copy = backup_database(settings.database, reason)  # a failure here stops the command
             if copy:
