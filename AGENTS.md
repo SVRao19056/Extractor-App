@@ -2,6 +2,9 @@
 
 For every application change in this repository:
 
+- **Never commit to, push to, or merge directly into `main`.** Create or switch to a dedicated
+  feature branch before making any change. Deliver changes only through a pull request, and
+  never use force-push or direct remote writes to bypass required review/CI.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.
@@ -26,6 +29,42 @@ For every application change in this repository:
   ```bash
   python3 -X tracemalloc -W error scripts/devtool.py check
   ```
+
+  Before reporting completion, every application change must also run all applicable Windows
+  virtual-environment gates from the repository root:
+
+  ```powershell
+  .venv/Scripts/python.exe scripts/bse_local.py test
+  .venv/Scripts/python.exe scripts/bse_local.py lint
+  ..\bse-venv\Scripts\python.exe -m ruff check --select SIM115,B006,B019,PLW0603,ASYNC --verbose .
+  .venv/Scripts/python.exe scripts/bse_local.py integration
+  ```
+
+  Run the full Ruff code-quality suite and fix every violation, including warnings:
+
+  ```powershell
+  .venv/Scripts/python.exe -m ruff check .
+  .venv/Scripts/python.exe -m ruff format --check .
+  ```
+
+  When `bse_local.py lint` or the explicit leak-rule command reports a violation, fix the
+  underlying resource/state lifecycle issue; do not suppress or exclude the diagnostic.
+  Run the relevant memory regression tests, including
+  `application/tests/test_middleware_memory.py` and any focused leak/resource test for code
+  changed by the task. Run `scripts/bse_local.py memray` when it is supported or when the task
+  changes resource ownership, background work, network clients, database handles, or temporary
+  files. Record the exact commands and results in the task report.
+
+  Every new or refactored Python source/test file must begin with an NDOC module docstring
+  declaring `File:`, `Module:`, `Purpose:`, `Inputs:`, and `Outputs:`. Every public class,
+  method, and function must have an NDOC-style docstring specifying `Purpose:`, `Inputs:`,
+  `Outputs:`, and applicable `Raises:` or `Side Effects:`. Run documentation coverage and
+  fix NDOC violations before completion.
+
+  Integration tests are mandatory for every database, filesystem, network, HTTP, persistence,
+  or resource-lifecycle change. They must exercise the real resource lifecycle
+  (`open -> read/write -> close`) or real transport boundary against an ephemeral target and
+  must be run in addition to unit tests.
 
   Do not report a task complete if any `ResourceWarning` or unclosed handle appears.
 ## Memory Safety & Quality Gates
