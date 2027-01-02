@@ -10,6 +10,7 @@ from bse.identity.crypto import (
     decrypt_text,
     encrypt_text,
     keyed_hash,
+    keyed_hash_sha384,
     totp_code,
     totp_verify,
 )
@@ -18,9 +19,12 @@ from bse.identity.service import (
     IdentityError,
     IdentityPolicy,
     IdentityService,
+    ProfileInference,
     ReauthenticationRequired,
     SensitiveOperation,
 )
+
+RETRY_SUCCESS_ATTEMPT = 3
 
 
 class StaticGeo:
@@ -28,7 +32,6 @@ class StaticGeo:
         self.confidence = confidence
 
     def infer(self, ip):
-        from bse.identity.service import ProfileInference
         return ProfileInference("Lisbon", "Lisbon", "Portugal", self.confidence, "test")
 
 
@@ -57,6 +60,18 @@ class IdentityCryptoTests(unittest.TestCase):
         self.assertEqual(decrypt_text(encrypted, key), "private")
         self.assertEqual(keyed_hash("a", key), keyed_hash("a", key))
         self.assertNotEqual(keyed_hash("a", key), keyed_hash("b", key))
+
+    # Verifies SHA-384 digests are domain-separated and reject malformed keys/domains.
+    def test_domain_separated_sha384_hash(self):
+        key = b"k" * 32
+        digest = keyed_hash_sha384("private", key, "identity:breadcrumb")
+        self.assertEqual(len(digest), 96)
+        self.assertEqual(digest, keyed_hash_sha384("private", key, "identity:breadcrumb"))
+        self.assertNotEqual(digest, keyed_hash_sha384("private", key, "identity:pii"))
+        with self.assertRaises(ValueError):
+            keyed_hash_sha384("private", b"short", "identity:breadcrumb")
+        with self.assertRaises(ValueError):
+            keyed_hash_sha384("private", key, "")
 
     # Verifies totp_code produces 6-digit codes accepted by totp_verify and rejects invalid code strings.
     def test_totp(self):
@@ -92,13 +107,14 @@ class IdentityErrorTests(unittest.TestCase):
 
         def operation():
             calls["count"] += 1
-            if calls["count"] < 3:
+            if calls["count"] < RETRY_SUCCESS_ATTEMPT:
                 error = CodedIdentityError("E-DB-TIMEOUT")
                 raise error
             return "ok"
 
-        result = retry_recoverable(operation, RetryPolicy(attempts=3, base_seconds=0),
-                                   sleep=lambda _seconds: None)
+        result = retry_recoverable(
+            operation, RetryPolicy(attempts=3, base_seconds=0), sleep=lambda _seconds: None
+        )
         self.assertEqual(result, "ok")
         self.assertEqual(calls["count"], 3)
 
@@ -126,16 +142,21 @@ class IdentityErrorTests(unittest.TestCase):
 
 class IdentityServiceTests(unittest.TestCase):
     def setUp(self):
-        self.policy = IdentityPolicy(max_failed_attempts=3, session_seconds=300,
-                                     proof_seconds=120)
+        self.policy = IdentityPolicy(max_failed_attempts=3, session_seconds=300, proof_seconds=120)
         self.geo = StaticGeo()
         self.notifier = Notifier()
-        self.service = IdentityService(self.policy, self.geo, self.notifier,
-                                       master_key=b"k" * 32, audit_key=b"a" * 32)
+        self.service = IdentityService(
+            self.policy, self.geo, self.notifier, master_key=b"k" * 32, audit_key=b"a" * 32
+        )
         self.secret = "JBSWY3DPEHPK3PXP"
-        self.user_id = self.service.register("User@example.com", "+351000000000",
-                                             "Password!123", "totp",
-                                             {"totp", "email"}, self.secret)
+        self.user_id = self.service.register(
+            "User@example.com",
+            "+351000000000",
+            "Password!123",
+            "totp",
+            {"totp", "email"},
+            self.secret,
+        )
         self.service.infer_profile(self.user_id, "192.0.2.1")
         self.service.confirm_profile(self.user_id)
 
@@ -157,8 +178,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(IdentityError):
             self.service.register("b@example.com", "+1", "x", "totp", {"totp"})
         with self.assertRaises(IdentityError):
-            self.service.register("user@example.com", "+1", "x", "totp",
-                                  {"totp"}, self.secret)
+            self.service.register("user@example.com", "+1", "x", "totp", {"totp"}, self.secret)
 
     # Verifies profile inference, inaccurate-profile reporting and subsequent confirmation succeed.
     def test_confirm_and_report_profile(self):
@@ -170,8 +190,7 @@ class IdentityServiceTests(unittest.TestCase):
     # Verifies confirm_profile fails if no geolocation profile has been inferred yet.
     def test_profile_must_be_inferred_before_confirmation(self):
         service = IdentityService(self.policy, StaticGeo(), master_key=b"k" * 32)
-        uid = service.register("x@example.com", "+1", "Password", "totp",
-                               {"totp"}, self.secret)
+        uid = service.register("x@example.com", "+1", "Password", "totp", {"totp"}, self.secret)
         with self.assertRaises(IdentityError):
             service.confirm_profile(uid)
 
@@ -193,8 +212,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             service.sign_in("email@example.com", "Password", "192.0.2.1")
         code = service.notifier.messages[-1][1].rsplit(" ", 1)[1]
-        session = service.sign_in("email@example.com", "Password", "192.0.2.1",
-                                  code, "email")
+        session = service.sign_in("email@example.com", "Password", "192.0.2.1", code, "email")
         self.assertEqual(service.require_session(session), uid)
 
     # Verifies phone MFA sign-in issues a challenge code via notifier and returns a valid session once verified.
@@ -206,8 +224,7 @@ class IdentityServiceTests(unittest.TestCase):
         with self.assertRaises(ReauthenticationRequired):
             service.sign_in("phone@example.com", "Password", "192.0.2.1")
         code = service.notifier.messages[-1][1].rsplit(" ", 1)[1]
-        session = service.sign_in("phone@example.com", "Password", "192.0.2.1",
-                                  code, "phone")
+        session = service.sign_in("phone@example.com", "Password", "192.0.2.1", code, "phone")
         self.assertEqual(service.require_session(session), uid)
 
     # Verifies sign-in rejects unconfigured MFA methods and TOTP users missing an encrypted secret.
@@ -217,11 +234,11 @@ class IdentityServiceTests(unittest.TestCase):
         service.infer_profile(uid, "192.0.2.1")
         service.confirm_profile(uid)
         with self.assertRaises(IdentityError):
-            service.sign_in("method@example.com", "Password", "192.0.2.1",
-                            mfa_method="totp")
+            service.sign_in("method@example.com", "Password", "192.0.2.1", mfa_method="totp")
 
-        uid = service.register("missing@example.com", "+1", "Password", "totp",
-                               {"totp"}, self.secret)
+        uid = service.register(
+            "missing@example.com", "+1", "Password", "totp", {"totp"}, self.secret
+        )
         service.users[uid].totp_encrypted = None
         service.infer_profile(uid, "192.0.2.1")
         service.confirm_profile(uid)
@@ -237,22 +254,21 @@ class IdentityServiceTests(unittest.TestCase):
         challenge_id = service._issue_mfa_challenge(service.users[uid], "email")
         service.challenges[challenge_id].expires_at = service.now() - 1
         with self.assertRaises(IdentityError):
-            service.sign_in("challenge@example.com", "Password", "192.0.2.1",
-                            "000000", "email")
+            service.sign_in("challenge@example.com", "Password", "192.0.2.1", "000000", "email")
 
     # Verifies TOTP sign-in challenges when code is omitted and creates a valid session when supplied.
     def test_sign_in_challenge_and_success(self):
         with self.assertRaises(ReauthenticationRequired):
             self.service.sign_in("user@example.com", "Password!123", "192.0.2.1")
-        session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
-                                       totp_code(self.secret), "totp")
+        session = self.service.sign_in(
+            "user@example.com", "Password!123", "192.0.2.1", totp_code(self.secret), "totp"
+        )
         self.assertEqual(self.service.require_session(session), self.user_id)
 
     # Verifies sign-in requires reauthentication when geolocation confidence indicates a profile mismatch.
     def test_profile_mismatch_challenges(self):
         service = IdentityService(self.policy, StaticGeo(0.5), master_key=b"k" * 32)
-        uid = service.register("m@example.com", "+1", "Password", "totp",
-                               {"totp"}, self.secret)
+        uid = service.register("m@example.com", "+1", "Password", "totp", {"totp"}, self.secret)
         service.infer_profile(uid, "192.0.2.1")
         service.confirm_profile(uid)
         with self.assertRaises(ReauthenticationRequired):
@@ -287,76 +303,108 @@ class IdentityServiceTests(unittest.TestCase):
 
     # Verifies sensitive-operation reauthentication revokes the old session, issues a new one and grants a scoped proof.
     def test_sensitive_reauthentication_replaces_session(self):
-        session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
-                                       totp_code(self.secret), "totp")
+        session = self.service.sign_in(
+            "user@example.com", "Password!123", "192.0.2.1", totp_code(self.secret), "totp"
+        )
         proof = self.service.reauthenticate_sensitive(
-            session, "Password!123", "totp", totp_code(self.secret),
-            SensitiveOperation.CONTACT_CHANGE.value, "email")
+            session,
+            "Password!123",
+            "totp",
+            totp_code(self.secret),
+            SensitiveOperation.CONTACT_CHANGE.value,
+            "email",
+        )
         with self.assertRaises(ReauthenticationRequired):
             self.service.require_session(session)
-        new_session = next(s for s in self.service.sessions
-                           if s != session and not self.service.sessions[s].revoked)
+        new_session = next(
+            s
+            for s in self.service.sessions
+            if s != session and not self.service.sessions[s].revoked
+        )
         self.assertEqual(self.service.require_session(new_session), self.user_id)
-        self.assertEqual(self.service.consume_proof(proof,
-                                                    SensitiveOperation.CONTACT_CHANGE.value,
-                                                    "email"), self.user_id)
+        self.assertEqual(
+            self.service.consume_proof(proof, SensitiveOperation.CONTACT_CHANGE.value, "email"),
+            self.user_id,
+        )
 
     # Verifies unknown sensitive operations are rejected and proofs cannot be consumed for a different target.
     def test_sensitive_operation_scope_and_expiry(self):
-        session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
-                                       totp_code(self.secret), "totp")
+        session = self.service.sign_in(
+            "user@example.com", "Password!123", "192.0.2.1", totp_code(self.secret), "totp"
+        )
         with self.assertRaises(IdentityError):
-            self.service.reauthenticate_sensitive(session, "Password!123", "totp",
-                                                  totp_code(self.secret),
-                                                  "not_sensitive", "target")
+            self.service.reauthenticate_sensitive(
+                session, "Password!123", "totp", totp_code(self.secret), "not_sensitive", "target"
+            )
         proof = self.service.reauthenticate_sensitive(
-            session, "Password!123", "totp", totp_code(self.secret),
-            SensitiveOperation.MFA_CHANGE.value, "method")
+            session,
+            "Password!123",
+            "totp",
+            totp_code(self.secret),
+            SensitiveOperation.MFA_CHANGE.value,
+            "method",
+        )
         with self.assertRaises(ReauthenticationRequired):
             self.service.consume_proof(proof, SensitiveOperation.MFA_CHANGE.value, "other")
 
     # Verifies reauthentication fails with ReauthenticationRequired for wrong password or invalid TOTP code.
     def test_reauthentication_failure_and_unknown_operation(self):
-        session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
-                                       totp_code(self.secret), "totp")
+        session = self.service.sign_in(
+            "user@example.com", "Password!123", "192.0.2.1", totp_code(self.secret), "totp"
+        )
         with self.assertRaises(ReauthenticationRequired):
-            self.service.reauthenticate_sensitive(session, "wrong", "totp",
-                                                  totp_code(self.secret),
-                                                  SensitiveOperation.PASSWORD_CHANGE.value)
+            self.service.reauthenticate_sensitive(
+                session,
+                "wrong",
+                "totp",
+                totp_code(self.secret),
+                SensitiveOperation.PASSWORD_CHANGE.value,
+            )
         with self.assertRaises(ReauthenticationRequired):
-            self.service.reauthenticate_sensitive(session, "Password!123", "totp",
-                                                  "000000",
-                                                  SensitiveOperation.PASSWORD_CHANGE.value)
+            self.service.reauthenticate_sensitive(
+                session, "Password!123", "totp", "000000", SensitiveOperation.PASSWORD_CHANGE.value
+            )
 
     # Verifies expired sessions are rejected with ReauthenticationRequired when validated via require_session.
     def test_expired_session_and_proof(self):
         clock = [100.0]
-        service = IdentityService(IdentityPolicy(session_seconds=1, proof_seconds=1),
-                                  StaticGeo(), master_key=b"k" * 32, now=lambda: clock[0])
-        uid = service.register("e@example.com", "+1", "Password", "totp",
-                               {"totp"}, self.secret)
+        service = IdentityService(
+            IdentityPolicy(session_seconds=1, proof_seconds=1),
+            StaticGeo(),
+            master_key=b"k" * 32,
+            now=lambda: clock[0],
+        )
+        uid = service.register("e@example.com", "+1", "Password", "totp", {"totp"}, self.secret)
         service.infer_profile(uid, "192.0.2.1")
         service.confirm_profile(uid)
-        session = service.sign_in("e@example.com", "Password", "192.0.2.1",
-                                  totp_code(self.secret, 100), "totp")
+        session = service.sign_in(
+            "e@example.com", "Password", "192.0.2.1", totp_code(self.secret, 100), "totp"
+        )
         clock[0] = 102
         with self.assertRaises(ReauthenticationRequired):
             service.require_session(session)
 
     # Verifies missing proofs, reused consumed proofs and revoked sessions all raise ReauthenticationRequired.
     def test_missing_revoked_consumed_and_expired_proofs(self):
-        session = self.service.sign_in("user@example.com", "Password!123", "192.0.2.1",
-                                       totp_code(self.secret), "totp")
+        session = self.service.sign_in(
+            "user@example.com", "Password!123", "192.0.2.1", totp_code(self.secret), "totp"
+        )
         with self.assertRaises(ReauthenticationRequired):
             self.service.consume_proof("missing", "password_change")
         proof = self.service.reauthenticate_sensitive(
-            session, "Password!123", "totp", totp_code(self.secret),
-            SensitiveOperation.PASSWORD_CHANGE.value, "password")
+            session,
+            "Password!123",
+            "totp",
+            totp_code(self.secret),
+            SensitiveOperation.PASSWORD_CHANGE.value,
+            "password",
+        )
         self.service.consume_proof(proof, SensitiveOperation.PASSWORD_CHANGE.value, "password")
         with self.assertRaises(ReauthenticationRequired):
             self.service.consume_proof(proof, SensitiveOperation.PASSWORD_CHANGE.value, "password")
-        session = next(s for s in self.service.sessions
-                       if self.service.sessions[s].user_id == self.user_id)
+        session = next(
+            s for s in self.service.sessions if self.service.sessions[s].user_id == self.user_id
+        )
         self.service.sessions[session].revoked = True
         with self.assertRaises(ReauthenticationRequired):
             self.service.require_session(session)

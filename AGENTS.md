@@ -5,6 +5,9 @@ For every application change in this repository:
 - **Never commit to, push to, or merge directly into `main`.** Create or switch to a dedicated
   feature branch before making any change. Deliver changes only through a pull request, and
   never use force-push or direct remote writes to bypass required review/CI.
+- When multiple PRs are queued, process them serially. Wait for the active PR to merge and for
+  `main` to be updated before starting or publishing the next PR. Base every subsequent feature
+  branch on updated `main`, and merge/rebase it onto latest `main` before review or CI.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.
