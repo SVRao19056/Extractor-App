@@ -22,7 +22,13 @@ class ReleaseError(Exception):
 
 
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run(
+        ["git", "-C", str(root), *args],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
     if done.returncode:
         raise ReleaseError(f"git {' '.join(args)} failed: {done.stderr.strip()}")
     return done.stdout

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..errors import BseError
 from .base import Repository, validate_sql_identifier, validate_sql_identifiers
+import contextlib
 
 
 class SqliteRepository(Repository):
@@ -108,7 +109,5 @@ class SqliteRepository(Repository):
         """Roll back the current transaction if connected, ignoring rollback errors."""
         if self._conn is None:
             return
-        try:
+        with contextlib.suppress(sqlite3.Error):
             self._conn.execute("ROLLBACK")
-        except sqlite3.Error:
-            pass

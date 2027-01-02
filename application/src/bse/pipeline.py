@@ -26,6 +26,7 @@ from .privacy.scanner import Finding, PiiScanner
 from .reader import check_file, locate, read_rows, sha256_file
 from .settings import Settings, load_keys
 from .validation import check_currency, outside_period, reconcile
+import contextlib
 
 MONEY_FIELDS = ("overdraft_limit", "unavailable_balance", "reserved_balance", "authorised_balance",
                 "available_balance")
@@ -63,10 +64,8 @@ def _move_private(src: Path, dest_dir: Path, name: str) -> Path:
     dest_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     dest = dest_dir / name
     shutil.move(str(src), str(dest))
-    try:
+    with contextlib.suppress(OSError):
         dest.chmod(0o600)
-    except OSError:
-        pass
     return dest
 
 
@@ -99,10 +98,8 @@ def _quarantine(path: Path, qdir: Path, run_id: str, code: str, period_from: str
     dest = _move_private(path, qdir, error_name)
     reason_name = f"{error_name}.reason"
     (qdir / reason_name).write_text(code + "\n", encoding="utf-8")
-    try:
+    with contextlib.suppress(OSError):
         (qdir / reason_name).chmod(0o600)
-    except OSError:
-        pass
     del dest
 
 

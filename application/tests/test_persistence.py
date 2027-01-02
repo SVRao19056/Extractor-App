@@ -135,9 +135,11 @@ class PostgresRepositoryTests(unittest.TestCase):
     def test_connect_and_write_errors_are_mapped(self):
         psycopg = types.SimpleNamespace(connect=lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("denied")))
         repo = PostgresRepository({"host": "localhost", "dbname": "bse", "user": "bse"})
-        with patch.dict(sys.modules, {"psycopg": psycopg}):
-            with self.assertRaises(BseError) as raised:
-                repo.connect()
+        with (
+            patch.dict(sys.modules, {"psycopg": psycopg}),
+            self.assertRaises(BseError) as raised,
+        ):
+            repo.connect()
         self.assertEqual(raised.exception.code, "E-DB-CONNECT")
 
         repo._conn = FakeConnection()

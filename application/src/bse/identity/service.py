@@ -360,7 +360,7 @@ class IdentityService:
             if getattr(exc, "retryable", False):
                 raise CodedIdentityError("E-GEO-PROVIDER", type(exc).__name__) from exc
             raise
-        if 0 > inference.confidence or inference.confidence > 1:
+        if inference.confidence < 0 or inference.confidence > 1:
             raise IdentityError("invalid geolocation confidence")
         user = self.users[user_id]
         user.profile_inference = inference
@@ -417,15 +417,14 @@ class IdentityService:
             self._failed(user)
             raise IdentityError("authentication failed")
         inference = self.infer_profile(user.user_id, ip)
-        profile_mismatch = not user.profile_confirmed or 0.7 > inference.confidence
+        profile_mismatch = not user.profile_confirmed or inference.confidence < 0.7
         challenge_required = profile_mismatch or mfa_method is not None
         method = mfa_method or user.default_mfa
         if method not in user.methods:
             raise IdentityError("MFA method unavailable")
-        if challenge_required or mfa_code is None:
-            if mfa_code is None:
-                self._issue_mfa_challenge(user, method)
-                raise ReauthenticationRequired("MFA challenge required")
+        if (challenge_required or mfa_code is None) and mfa_code is None:
+            self._issue_mfa_challenge(user, method)
+            raise ReauthenticationRequired("MFA challenge required")
         if not self._verify_mfa(user, method, mfa_code):
             self._failed(user)
             raise IdentityError("authentication failed")
