@@ -9,6 +9,7 @@ Outputs: Network authorization and lifecycle assertions.
 import unittest
 
 import httpx
+
 from bse.identity.network import NetworkGuard, UpdateChecker
 
 

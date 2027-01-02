@@ -4,9 +4,10 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from helpers import PROJECT, Env
+
 from bse import cli
 from bse.configfile import find_config, parse_config, toml_to_yaml
-from helpers import PROJECT, Env
 
 
 class ConfigFileTests(unittest.TestCase):

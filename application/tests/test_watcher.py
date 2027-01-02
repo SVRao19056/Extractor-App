@@ -5,16 +5,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 import openpyxl
+
 from bse import intake
 from bse.watcher import _route
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+from helpers import Env, edit_config
+
 from bse.errors import BseError
 from bse.pipeline import RunResult
 from bse.watcher import watch_inbox
-from helpers import Env, edit_config
 
 STABLE_SCAN_COUNT = 2  # Number of unchanged scans needed before processing.
 

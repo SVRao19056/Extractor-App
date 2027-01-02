@@ -249,6 +249,8 @@ No PII or raw statement values are recorded here.
 
 | 226 | 2027-01-02 | Copilot | File created / File changed | Added P-082 stage-one network fix report, focused tests, and documented remaining hardening scope. | P-082 |
 
+| 228 | 2027-01-02 | Copilot | File changed | Resolved the second CI pass's 23 I001 import-order violations using the exact `uv run ruff check . --fix` and `uv run ruff check .` sequence and documented the local-versus-CI verification gap. | P-083 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.

@@ -42,6 +42,22 @@ and the CI workflow that consumed it:
    was introduced by one change. Some findings existed in legacy code, but the repository-wide
    gate still must fail closed when they remain.
 
+   ## Second-CI Import-Ordering Root Cause
+
+   The second CI failure reported 23 `I001` violations in test and script import blocks even though
+   the prior local gate used a Ruff invocation that had sorted a different import layout. The CI
+   environment's `uv run ruff check .` found imports that were unsorted under Ruff's configured
+   classification of local `helpers` and local `bse` modules.
+
+   The local and CI commands used the same Ruff version, but local verification had been performed
+   against a partially normalized worktree and did not reproduce CI's exact `uv run` import
+   resolution. CI was the authoritative result. The fix is now applied using:
+
+   ```powershell
+   uv run ruff check . --fix
+   uv run ruff check .
+   ```
+
 ## Contributing Factors
 
 - Full Ruff was treated as informational rather than blocking.
