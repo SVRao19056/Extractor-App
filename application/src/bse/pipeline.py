@@ -1,6 +1,7 @@
 """M9: orchestration of one extract run (HLD 5.3). Fail closed; the load is atomic; no PII in any output."""
 from __future__ import annotations
 
+import contextlib
 import shutil
 import uuid
 from collections import Counter
@@ -26,7 +27,6 @@ from .privacy.scanner import Finding, PiiScanner
 from .reader import check_file, locate, read_rows, sha256_file
 from .settings import Settings, load_keys
 from .validation import check_currency, outside_period, reconcile
-import contextlib
 
 MONEY_FIELDS = ("overdraft_limit", "unavailable_balance", "reserved_balance", "authorised_balance",
                 "available_balance")
