@@ -34,6 +34,7 @@ report was recorded. Refs are prompt numbers (`docs/prompts`), flaw register IDs
 | FEAT-024 | 2026-12-27 | User manual, linked from the home page | User | Claude (Claude Sonnet 5.6) | Merged | P-068 |
 | FEAT-025 | 2026-12-28 | Bank onboarding with per-bank vendor mapping and per-bank reports | User | Claude (Claude Sonnet 5.6) | Merged | P-070 |
 | FEAT-026 | 2026-12-29 | A profile, currency and inbox folder for each bank account | User | Claude (Claude Sonnet 5.6) | Merged | P-071 |
+| FEAT-027 | 2027-01-02 | Version-resilient identity provider port and fail-closed offline adapter | User | Copilot | Open | P-078 |
 
 ## Proposed by agents
 
