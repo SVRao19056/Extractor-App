@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric import mldsa
 from .audit import IdentityAuditLogger
 from .crypto import keyed_hash
 from .errors import map_aegis_error, retry_recoverable
+from .ports import IdentityProviderPort
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,7 @@ class _BseNotifierAdapter:
             self._notifier.send(recipient_phone, f"Security code: {otp_code}")
 
 
-class AegisOktaBridge:
+class AegisOktaBridge(IdentityProviderPort):
     """
     Purpose: Owns OktaIdentityAdapter and IdentityEnrollmentService lifecycles, translates
              AegisIAMError to CodedIdentityError, and writes non-PII attestation hashes to audit.
@@ -101,7 +102,9 @@ class AegisOktaBridge:
             raise map_aegis_error(exc) from exc
 
         try:
-            pepper = config.otp_pepper if config.otp_pepper is not None else os.urandom(AES256_KEY_BYTES)
+            pepper = (
+                config.otp_pepper if config.otp_pepper is not None else os.urandom(AES256_KEY_BYTES)
+            )
             signing_key = (
                 config.attestation_signing_key
                 if config.attestation_signing_key is not None
@@ -278,3 +281,6 @@ class AegisOktaBridge:
             },
         )
         return linked
+
+
+AegisOktaAdapter = AegisOktaBridge
