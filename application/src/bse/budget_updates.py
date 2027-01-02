@@ -171,7 +171,7 @@ def write_template(repo, path) -> Path:
             set_text(ws.cell(number, column), value)
     for cell in ws[1]:
         cell.font = Font(bold=True)
-    for letter, width in zip("ABCDEFGH", (10, 10, 18, 36, 24, 26, 20, 12)):
+    for letter, width in zip("ABCDEFGH", (10, 10, 18, 36, 24, 26, 20, 12), strict=False):
         ws.column_dimensions[letter].width = width
     path = Path(path)
     if path.exists():

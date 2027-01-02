@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import openpyxl
+
 from bse import report_workbook
 from bse.errors import BseError
 from bse.persistence import open_repository

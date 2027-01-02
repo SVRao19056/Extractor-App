@@ -61,7 +61,7 @@ def parse_table(rows: list, ctx: SourceContext, max_description_chars: int) -> t
             continue
         if seen_empty:
             raise BseError("E-LAYOUT-GAP", f"data found after an empty row (row {offset})")
-        cells = dict(zip(fields, list(row) + [None] * len(fields)))
+        cells = dict(zip(fields, list(row) + [None] * len(fields), strict=False))
         for f in ("amount", "debit", "credit", "ledger_balance"):
             if isinstance(cells.get(f), float):
                 numeric_cells += 1

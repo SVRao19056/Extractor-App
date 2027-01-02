@@ -35,7 +35,7 @@ def current_state(repo) -> dict[tuple[str, str], dict]:
     for entity, (table, keys, values) in TABLES.items():
         for row in repo._execute(f"SELECT {','.join(keys + values)} FROM {table}"):
             state[(entity, json.dumps(list(row[:len(keys)]), ensure_ascii=False))] = dict(
-                zip(keys + values, row))
+                zip(keys + values, row, strict=False))
     for category_id, name, key, parent, order in repo._execute(
             "SELECT c.category_id,c.name,c.name_key,p.name_key,c.sort_order FROM category c "
             "LEFT JOIN category p ON p.category_id=c.parent_id"):
@@ -45,7 +45,7 @@ def current_state(repo) -> dict[tuple[str, str], dict]:
 
 
 def versions(repo) -> list[dict]:
-    return [dict(zip(("seq", "version_id", "created_at", "effective_from", "reason"), row)) for row in
+    return [dict(zip(("seq", "version_id", "created_at", "effective_from", "reason"), row, strict=False)) for row in
             repo._execute("SELECT seq,version_id,created_at,effective_from,reason FROM budget_version ORDER BY seq")]
 
 

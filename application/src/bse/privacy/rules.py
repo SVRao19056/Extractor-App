@@ -178,11 +178,11 @@ def _probe_regexes(items: list[tuple[str, str, int]]) -> None:
     try:
         done = subprocess.run([sys.executable, "-I", "-c", _CHILD], check=False, input=json.dumps(items), text=True,
                               capture_output=True, timeout=5)
-        lines = dict(l.split() for l in done.stdout.splitlines() if l.strip())
+        lines = dict(line.split() for line in done.stdout.splitlines() if line.strip())
     except subprocess.TimeoutExpired as exc:
         out = (exc.stdout or b"")
         out = out.decode() if isinstance(out, bytes) else out
-        finished = {l.split()[0] for l in out.splitlines() if l.strip()}
+        finished = {line.split()[0] for line in out.splitlines() if line.strip()}
         culprit = next((rid for rid, _, _ in items if rid not in finished), items[0][0])
         raise BseError("E-PII-RULE-UNSAFE", f"rule {culprit} did not finish in time") from None
     bad = [rid for rid, _, _ in items if lines.get(rid) != "ok"]

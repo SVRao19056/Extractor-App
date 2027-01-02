@@ -241,6 +241,8 @@ No PII or raw statement values are recorded here.
 
 | 222 | 2027-01-02 | Copilot | File created / File changed | Added detailed PR #25 Stage 1 code-review fix report under docs/fixes, linked to audit entry 220 and P-078/P-079, and made per-PR fix-report traceability mandatory. | P-078, P-079 |
 
+| 223 | 2027-01-02 | Copilot | File created / File changed | Fixed critical, high, and medium Ruff violations including duplicate test definitions, unsafe zip calls, ambiguous names, unused locals, and import ordering. Added P-080 and a detailed fix report; no database migration. | P-080 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.

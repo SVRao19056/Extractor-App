@@ -161,7 +161,7 @@ def write_user_settings(path: Path) -> None:
     # the example points at a PII word list that does not exist yet: leave it out until the developer creates one
     path.write_text(
         "\n".join(
-            l for l in text.splitlines() if not l.strip().startswith("rules_file")
+            line for line in text.splitlines() if not line.strip().startswith("rules_file")
         )
         + "\n",
         encoding="utf-8",

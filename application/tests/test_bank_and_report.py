@@ -7,6 +7,8 @@ import openpyxl
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+from helpers import Env
+
 from bse import headings
 from bse.bank import resolve_bank, source_hash
 from bse.errors import BseError
@@ -15,7 +17,6 @@ from bse.persistence import open_repository
 from bse.pipeline import run_extract
 from bse.privacy.hasher import PiiHasher
 from bse.report_workbook import _report_range, _write_original
-from helpers import Env
 
 
 class BankSourceTests(unittest.TestCase):
