@@ -83,3 +83,6 @@ modules.
 
 The PR description explicitly identifies whether database migrations are included. This report
 references PR #25, audit entry 220, and P-078/P-079 for traceability.
+
+The PR title must include `[P-078]` (and `[P-079]` only if P-079 is a direct requested change).
+The PR description must explicitly reference audit entries 220 and 222 and link P-078/P-079.

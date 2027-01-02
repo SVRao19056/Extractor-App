@@ -21,6 +21,11 @@ For every application change in this repository:
   7. whether the PR adds a database migration.
 - Apply this traceability requirement to every PR, including documentation-only and governance
   PRs. The report must contain no PII or secret values.
+- Every PR title must include the linked prompt-entry ID in the form `[P-XXX]`.
+- Every PR description must explicitly reference the audit chain with the affected audit-entry
+  number(s), and must link the corresponding prompt entry and fix report.
+- Before creating or updating a PR, verify that the prompt entry and audit-entry references exist
+  in `docs/prompts/` and `docs/audit_trail/audit_log.md`.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.
