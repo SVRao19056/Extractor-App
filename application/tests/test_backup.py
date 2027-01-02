@@ -5,11 +5,12 @@ import sqlite3
 import unittest
 from unittest import mock
 
+from helpers import Env
+
 from bse import cli
 from bse.backup import backup_database
 from bse.errors import BseError
 from bse.settings import _validate
-from helpers import Env
 
 
 class BackupTests(unittest.TestCase):

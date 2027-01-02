@@ -58,7 +58,7 @@ def _write_budget_tree(ws, top: int, nodes: list[dict]) -> None:
     columns = (1, 4, 6, 8)  # each spans two table columns after the first
 
     def line(row, values, bold=False, depth=0):
-        for position, (column, value) in enumerate(zip(columns, values)):
+        for position, (column, value) in enumerate(zip(columns, values, strict=False)):
             cell = ws.cell(row, column)
             mapping.set_text(cell, value)
             cell.font = Font(bold=bold)
@@ -156,7 +156,7 @@ def _write_income(wb, repo, date_to: str) -> None:
     ws.cell(total, 4).number_format = EURO
     for cell in (*ws[1], *ws[total]):
         cell.font = Font(bold=True)
-    for column, width in zip("ABCD", (14, 40, 22, 16)):
+    for column, width in zip("ABCD", (14, 40, 22, 16), strict=False):
         ws.column_dimensions[column].width = width
 
 
@@ -204,7 +204,7 @@ def _write_budget_history(wb, data: dict, past, database_path) -> None:
         repo.close()
     for cell in (*ws[1], *ws[heading]):
         cell.font = Font(bold=True)
-    for column, width in zip("ABCDEFGH", (24, 26, 18, 44, 20, 22, 28, 22)):
+    for column, width in zip("ABCDEFGH", (24, 26, 18, 44, 20, 22, 28, 22), strict=False):
         ws.column_dimensions[column].width = width
 
 
@@ -322,7 +322,7 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
             ws.cell(number, column).number_format = EURO
     for cell in ws[2]:
         cell.font = Font(bold=True)
-    for column, width in zip("ABCDEF", (14, 14, 48, 14, 14, 18)):
+    for column, width in zip("ABCDEF", (14, 14, 48, 14, 14, 18), strict=False):
         ws.column_dimensions[column].width = width
     return ws
 

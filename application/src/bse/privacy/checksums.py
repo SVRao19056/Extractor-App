@@ -6,7 +6,7 @@ def nif_ok(digits: str) -> bool:
     """Portuguese tax number: 9 digits, weights 9..2, check = 11 - (sum mod 11), 0 if 10 or 11."""
     if len(digits) != 9 or not digits.isascii() or not digits.isdigit():
         return False
-    total = sum(int(c) * w for c, w in zip(digits[:8], range(9, 1, -1)))
+    total = sum(int(c) * w for c, w in zip(digits[:8], range(9, 1, -1), strict=False))
     check = 11 - (total % 11)
     return (0 if check >= 10 else check) == int(digits[8])
 
@@ -35,7 +35,7 @@ def luhn_ok(digits: str) -> bool:
 
 def aba_ok(digits: str) -> bool:
     """US routing number: weighted sum 3-7-1 divisible by ten."""
-    total = sum(int(d) * w for d, w in zip(digits, (3, 7, 1) * 3))
+    total = sum(int(d) * w for d, w in zip(digits, (3, 7, 1) * 3, strict=False))
     return len(digits) == 9 and total > 0 and total % 10 == 0
 
 

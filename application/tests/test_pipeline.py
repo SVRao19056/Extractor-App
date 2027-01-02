@@ -9,11 +9,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 import yaml
-from bse.audit import AuditLogger
-from bse.errors import BseError
-from bse.persistence import open_repository
-from bse.persistence.sqlite import SqliteRepository
-from bse.settings import load_keys
 from helpers import (
     ACCOUNT,
     HEADINGS,
@@ -27,6 +22,12 @@ from helpers import (
     write_yaml,
     zip_with_extra,
 )
+
+from bse.audit import AuditLogger
+from bse.errors import BseError
+from bse.persistence import open_repository
+from bse.persistence.sqlite import SqliteRepository
+from bse.settings import load_keys
 
 
 class Base(unittest.TestCase):

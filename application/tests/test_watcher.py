@@ -6,10 +6,11 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+from helpers import Env, edit_config
+
 from bse.errors import BseError
 from bse.pipeline import RunResult
 from bse.watcher import watch_inbox
-from helpers import Env, edit_config
 
 
 class WatcherTests(unittest.TestCase):
@@ -81,7 +82,7 @@ class WatcherTests(unittest.TestCase):
 
     # Verifies COMPLETED files are moved to processed keeping their original filename with a .processed suffix.
     def test_processed_file_keeps_original_name(self):
-        path = self.env.workbook()
+        self.env.workbook()
         result = RunResult("run-completed", "COMPLETED")
         with patch("bse.watcher.run_extract", return_value=result), \
              patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]):
@@ -92,7 +93,7 @@ class WatcherTests(unittest.TestCase):
 
     # Verifies partial duplicate runs write a .duplicate-rows sidecar listing the skipped row numbers.
     def test_partial_duplicate_file_writes_duplicate_row_report(self):
-        path = self.env.workbook()
+        self.env.workbook()
         result = RunResult("run-partial", "COMPLETED", duplicate_rows=2,
                            duplicate_row_numbers=[18, 19])
         with patch("bse.watcher.run_extract", return_value=result), \
@@ -109,7 +110,7 @@ class WatcherTests(unittest.TestCase):
 
     # Verifies a filename collision in Duplicate File appends the run_id suffix to avoid overwriting.
     def test_duplicate_folder_collision_uses_run_id_suffix(self):
-        path = self.env.workbook()
+        self.env.workbook()
         duplicate = self.env.tmp / "Duplicate File"
         duplicate.mkdir(parents=True, exist_ok=True)
         (duplicate / "statement.xlsx.duplicate").write_text("existing", encoding="utf-8")
@@ -123,7 +124,7 @@ class WatcherTests(unittest.TestCase):
 
     # Verifies a filename collision in processed appends the run_id suffix to both the workbook and duplicate report.
     def test_processed_collision_gets_suffixed_file_and_duplicate_report(self):
-        path = self.env.workbook()
+        self.env.workbook()
         processed = self.env.tmp / "processed"
         processed.mkdir(parents=True, exist_ok=True)
         (processed / "statement.xlsx.processed").write_text("existing", encoding="utf-8")
@@ -175,6 +176,7 @@ class WatcherTests(unittest.TestCase):
     # A wrong workbook in unmatched_items is filed under errors with a reason, both directly and by the watcher.
     def test_bad_update_workbook_is_filed_under_errors(self):
         import openpyxl
+
         from bse import intake
 
         folder = self.env.inbox / intake.UNMATCHED

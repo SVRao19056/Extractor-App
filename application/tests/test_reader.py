@@ -52,7 +52,7 @@ class ReaderTests(unittest.TestCase):
 
     # Verifies path traversal, non-xlsx format and oversized cell text are rejected with typed error codes.
     def test_reader_rejections(self):
-        path = self.workbook("statement.xlsx")
+        self.workbook("statement.xlsx")
         with self.assertRaises(BseError) as raised:
             guard("../statement.xlsx", self.inbox, self.limits)
         self.assertEqual(raised.exception.code, "E-FILE-PATH")

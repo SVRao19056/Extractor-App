@@ -270,7 +270,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
             )
             overlapping = sum(existing.values())
             kept_txns, kept_findings = [], []
-            for txn, finding in zip(txns, findings):
+            for txn, finding in zip(txns, findings, strict=False):
                 key = (txn["movement_date"], txn["value_date"], txn["description"], txn["amount_minor"])
                 if existing[key]:
                     existing[key] -= 1
@@ -310,7 +310,7 @@ def run_extract(settings: Settings, ctx: SourceContext, file_arg: str, *, dry_ru
                     "available_balance_minor": balances["available_balance"]})
                 for name, f in header_findings:
                     _insert_finding(repo, statement_id, None, name, f)
-                for txn, fl in zip(txns, findings):
+                for txn, fl in zip(txns, findings, strict=False):
                     tid = repo.insert_transaction({**txn, "statement_id": statement_id})
                     for f in fl:
                         _insert_finding(repo, statement_id, tid, "description", f)
