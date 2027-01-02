@@ -17,6 +17,21 @@ For every application change in this repository:
 - Do not report success until the relevant tests and coverage command complete successfully.
 - Apply this policy to all applications in this repository, not only the application being edited.
 
+## Named constants and no-magic-literals policy
+
+- Never introduce unexplained numeric or string literals as runtime constants in production or
+  test code. Give every non-obvious constant an intuitive module-level name.
+- Place a short purpose comment beside every module-level constant, describing why the value
+  exists and how it is used.
+- When a constant is shared across modules or represents a global policy/configuration value,
+  place it in a dedicated constants module and provide the corresponding purpose comment there.
+  Import the named constant rather than duplicating or redefining it.
+- Literal values that are syntactic protocol markers, delimiters, or trivial local format
+  values may remain inline only when their meaning is self-evident. If they are security,
+  cryptographic, policy, protocol, sizing, TTL, or business values, they must be named.
+- Run Ruff and fix every warning; do not suppress a no-magic-literals violation with an inline
+  exception or per-file ignore.
+
 ## Usage Instructions
 - [User manual home (Setup & Execution Order)](docs/user_manual/user_manual_home.md): step-by-step setup and documentation index
   - [User settings & local secret storage](docs/user_manual/user-settings-recommendations.md): external paths, `user_settings.yaml`, custom PII rules, and OS vaults

@@ -14,6 +14,15 @@ import hmac
 import json
 from datetime import datetime, timezone
 
+HASH_HEX_WIDTH = 64
+# Purpose: Defines the fixed hexadecimal width of a SHA-256 digest.
+
+GENESIS_CHAIN_HASH = "0" * HASH_HEX_WIDTH
+# Purpose: Represents the previous hash before the first audit event in the SHA-256 chain.
+
+MICROSECOND_PRECISION = 0
+# Purpose: Removes subsecond precision from audit timestamps for deterministic records.
+
 
 class IdentityAuditLogger:
     """
@@ -25,7 +34,7 @@ class IdentityAuditLogger:
     def __init__(self, key: bytes) -> None:
         self.key = key
         self.events: list[dict] = []
-        self.previous = "0" * 64
+        self.previous = GENESIS_CHAIN_HASH
 
     def event(
         self, event_type: str, subject: str | None = None, detail: dict | None = None
@@ -36,7 +45,9 @@ class IdentityAuditLogger:
         Outputs: Recorded event dictionary containing event_ts, subject, event_type, detail, previous, and event_hash.
         """
         record = {
-            "event_ts": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "event_ts": datetime.now(timezone.utc)
+            .replace(microsecond=MICROSECOND_PRECISION)
+            .isoformat(),
             "subject": subject,
             "event_type": event_type,
             "detail": detail or {},
@@ -56,7 +67,7 @@ class IdentityAuditLogger:
         Inputs: None.
         Outputs: True if all records are intact and uncorrupted; False if any record or link was altered.
         """
-        previous = "0" * 64
+        previous = GENESIS_CHAIN_HASH
         for record in self.events:
             expected_record = {k: v for k, v in record.items() if k != "event_hash"}
             canonical = json.dumps(
