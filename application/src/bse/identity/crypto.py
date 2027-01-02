@@ -1,8 +1,8 @@
 """
 File: crypto.py
 Module: bse.identity.crypto
-Purpose: Provides Argon2id password hashing, HMAC-SHA256 keyed lookup digests, AES-256-GCM
-         authenticated field encryption, and RFC 6238 TOTP generation/verification.
+Purpose: Provides Argon2id password hashing, SHA-256 and domain-separated HMAC-SHA384
+         keyed digests, AES-256-GCM authenticated field encryption, and RFC 6238 TOTP.
 Inputs: Plaintext passwords, secrets, 32-byte symmetric keys, base32 TOTP seeds, and OTP codes.
 Outputs: Encoded Argon2id hashes, hex digests, base64url AEAD tokens, and TOTP codes/booleans.
 """
@@ -19,7 +19,11 @@ import time
 from argon2 import PasswordHasher as Argon2PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from argon2.low_level import Type
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hmac as cryptography_hmac
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+MINIMUM_HMAC_KEY_BYTES = 32
 
 
 class PasswordHasher:
@@ -59,6 +63,24 @@ def keyed_hash(value: str, key: bytes) -> str:
     Outputs: 64-character lowercase hexadecimal HMAC-SHA256 digest.
     """
     return hmac.new(key, value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def keyed_hash_sha384(value: str, key: bytes, domain: str) -> str:
+    """
+    Purpose: Compute a domain-separated HMAC-SHA384 digest using cryptography HMAC.
+    Inputs: value (str), 32-byte key (bytes), and non-empty domain (str).
+    Outputs: 96-character lowercase hexadecimal HMAC-SHA384 digest.
+    Raises: ValueError when key or domain is invalid.
+    """
+    if len(key) < MINIMUM_HMAC_KEY_BYTES:
+        raise ValueError("key must be at least 32 bytes")
+    if not domain:
+        raise ValueError("domain must not be empty")
+    signer = cryptography_hmac.HMAC(key, hashes.SHA384())
+    signer.update(domain.encode("utf-8"))
+    signer.update(b"\x00")
+    signer.update(value.encode("utf-8"))
+    return signer.finalize().hex()
 
 
 def encrypt_text(value: str, key: bytes) -> str:

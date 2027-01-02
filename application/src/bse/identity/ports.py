@@ -91,6 +91,22 @@ class OfflineLocalAdapter(IdentityProviderPort):
     def __init__(self) -> None:
         self._closed = False
 
+    def __enter__(self) -> OfflineLocalAdapter:
+        """
+        Purpose: Enter the adapter context while preserving explicit lifecycle ownership.
+        Inputs: None.
+        Outputs: This adapter instance.
+        """
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        """
+        Purpose: Deterministically close the adapter on context exit.
+        Inputs: Exception type, value, and traceback supplied by the context manager.
+        Outputs: None.
+        """
+        self.close()
+
     def provision_user(
         self,
         *,

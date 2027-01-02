@@ -5,11 +5,47 @@ For every application change in this repository:
 - **Never commit to, push to, or merge directly into `main`.** Create or switch to a dedicated
   feature branch before making any change. Deliver changes only through a pull request, and
   never use force-push or direct remote writes to bypass required review/CI.
+- When multiple PRs are queued, process them serially. Wait for the active PR to merge and for
+  `main` to be updated before starting or publishing the next PR. Base every subsequent feature
+  branch on updated `main`, and merge/rebase it onto latest `main` before review or CI.
+- Before any PR is created, pushed for review, or marked ready, merge the latest `main` into the
+  current feature branch and resolve all conflicts. Repeat this immediately before final review
+  when `main` advances. Never deliver a stale branch.
+- For every pull request, add or update a detailed report under `docs/fixes/` that records:
+  1. the PR number/link;
+  2. the affected audit-entry number(s);
+  3. the prompt-entry ID(s) that requested the change;
+  4. every code-review recommendation and the corresponding fix;
+  5. affected files;
+  6. validation commands and measured results;
+  7. whether the PR adds a database migration.
+- Apply this traceability requirement to every PR, including documentation-only and governance
+  PRs. The report must contain no PII or secret values.
+- Every PR title must include the linked prompt-entry ID in the form `[P-XXX]`.
+- Every PR description must explicitly reference the audit chain with the affected audit-entry
+  number(s), and must link the corresponding prompt entry and fix report.
+- Before creating or updating a PR, verify that the prompt entry and audit-entry references exist
+  in `docs/prompts/` and `docs/audit_trail/audit_log.md`.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.
 - Do not report success until the relevant tests and coverage command complete successfully.
 - Apply this policy to all applications in this repository, not only the application being edited.
+
+## Named constants and no-magic-literals policy
+
+- Never introduce unexplained numeric or string literals as runtime constants in production or
+  test code. Give every non-obvious constant an intuitive module-level name.
+- Place a short purpose comment beside every module-level constant, describing why the value
+  exists and how it is used.
+- When a constant is shared across modules or represents a global policy/configuration value,
+  place it in a dedicated constants module and provide the corresponding purpose comment there.
+  Import the named constant rather than duplicating or redefining it.
+- Literal values that are syntactic protocol markers, delimiters, or trivial local format
+  values may remain inline only when their meaning is self-evident. If they are security,
+  cryptographic, policy, protocol, sizing, TTL, or business values, they must be named.
+- Run Ruff and fix every warning; do not suppress a no-magic-literals violation with an inline
+  exception or per-file ignore.
 
 ## Usage Instructions
 - [User manual home (Setup & Execution Order)](docs/user_manual/user_manual_home.md): step-by-step setup and documentation index

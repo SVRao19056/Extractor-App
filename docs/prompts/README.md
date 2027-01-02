@@ -84,3 +84,5 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-075 | 75_security_invariants_and_agent_rules.md | Security invariants and agent rules |
 | P-076 | 76_user_manual_and_backup_sequence.md | User manual organization, agent rules, and monotonic backup sequence |
 | P-077 | 77_audit_and_prompt_documentation.md | Audit and prompt documentation |
+| P-078 | 78_identity_stage1_provider_architecture.md | Identity Stage 1 provider architecture and PR #25 review fixes |
+| P-079 | 79_pr_only_delivery_and_merge_sequence.md | PR-only delivery and serial merge sequencing |

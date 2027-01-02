@@ -21,6 +21,8 @@ class IdentityProviderPortTests(unittest.TestCase):
         adapter = OfflineLocalAdapter()
         self.addCleanup(adapter.close)
         self.assertIsInstance(adapter, IdentityProviderPort)
+        with adapter as entered:
+            self.assertIs(entered, adapter)
         adapter.close()
         adapter.close()
 
