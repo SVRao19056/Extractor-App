@@ -8,6 +8,9 @@ For every application change in this repository:
 - When multiple PRs are queued, process them serially. Wait for the active PR to merge and for
   `main` to be updated before starting or publishing the next PR. Base every subsequent feature
   branch on updated `main`, and merge/rebase it onto latest `main` before review or CI.
+- Before any PR is created, pushed for review, or marked ready, merge the latest `main` into the
+  current feature branch and resolve all conflicts. Repeat this immediately before final review
+  when `main` advances. Never deliver a stale branch.
 - Add or update focused tests that cover the changed behavior and meaningful edge cases.
 - Run the relevant application test suite after each change.
 - Run coverage for the application after the change and report measured results.
