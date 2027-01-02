@@ -27,8 +27,13 @@ class BankSourceTests(unittest.TestCase):
 
     def extract(self, bank):
         settings = self.env.settings()
-        return run_extract(settings, self.env.context(settings), "statement.xlsx", bank=bank,
-                           environ=self.env.environ)
+        return run_extract(
+            settings,
+            self.env.context(settings),
+            "statement.xlsx",
+            bank=bank,
+            environ=self.env.environ,
+        )
 
     # Verifies resolve_bank matches configured names case-insensitively and rejects unknown, ambiguous or empty configs.
     def test_name_matching(self):
@@ -64,14 +69,18 @@ class BankSourceTests(unittest.TestCase):
         repo.connect()
         self.addCleanup(repo.close)
         self.assertEqual(("2026-11-16", "2026-11-24"), _report_range(repo, None, None)[2:])
-        self.assertEqual(("2026-11-01", "2026-11-30"), _report_range(repo, "2026-11-01", "2026-11-30")[2:])
+        self.assertEqual(
+            ("2026-11-01", "2026-11-30"), _report_range(repo, "2026-11-01", "2026-11-30")[2:]
+        )
         wb = openpyxl.Workbook()
         wb.active.title = "Uploaded statement"
         wb.active["A3"] = "DATA MOV."
         ws = _write_original(wb, repo, "2026-11-17", "2026-11-18", {})
         self.assertEqual(["Original Transactions"], wb.sheetnames)
-        self.assertEqual(["2026-11-17", "2026-11-17", "2026-11-18"], [r[0] for r in
-                         ws.iter_rows(min_row=3, values_only=True)])
+        self.assertEqual(
+            ["2026-11-17", "2026-11-17", "2026-11-18"],
+            [r[0] for r in ws.iter_rows(min_row=3, values_only=True)],
+        )
 
 
 class TitleTests(unittest.TestCase):

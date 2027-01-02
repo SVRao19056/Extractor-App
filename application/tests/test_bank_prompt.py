@@ -35,6 +35,7 @@ class AskBankTests(unittest.TestCase):
     def test_no_one_to_ask(self):
         def closed(prompt):
             raise EOFError
+
         self.assertIsNone(ask_bank(BANKS, "s.xlsx", closed))
 
     # The command asks in a terminal, and does not ask when the bank was given.
@@ -43,12 +44,14 @@ class AskBankTests(unittest.TestCase):
         result = SimpleNamespace(summary=lambda: "ok", exit_code=0)
         for given, expected_calls in ((None, 1), ("Alpha Bank", 0)):
             args = SimpleNamespace(file="s.xlsx", dry_run=False, bank=given)
-            with mock.patch.object(cli, "_load", return_value=settings), \
-                    mock.patch.object(cli, "build_context"), \
-                    mock.patch.object(cli, "_interactive", return_value=True), \
-                    mock.patch.object(cli, "ask_bank", return_value="Beta Bank") as ask, \
-                    mock.patch.object(cli, "run_extract", return_value=result) as run, \
-                    contextlib.redirect_stdout(io.StringIO()):
+            with (
+                mock.patch.object(cli, "_load", return_value=settings),
+                mock.patch.object(cli, "build_context"),
+                mock.patch.object(cli, "_interactive", return_value=True),
+                mock.patch.object(cli, "ask_bank", return_value="Beta Bank") as ask,
+                mock.patch.object(cli, "run_extract", return_value=result) as run,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
                 self.assertEqual(0, cli.cmd_extract(args))
             self.assertEqual(expected_calls, ask.call_count)
             self.assertEqual(given or "Beta Bank", run.call_args.kwargs["bank"])

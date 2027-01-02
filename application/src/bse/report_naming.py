@@ -16,8 +16,10 @@ def next_report_path(directory: Path, report_date: date) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     month = report_date.strftime("%b")
     first = directory / f"{month}.xlsx"
-    if not first.exists() and not any(p.is_file() and p.name.lower().startswith(month.lower())
-                                      and MONTH_SUFFIX.match(p.name) for p in directory.iterdir()):
+    if not first.exists() and not any(
+        p.is_file() and p.name.lower().startswith(month.lower()) and MONTH_SUFFIX.match(p.name)
+        for p in directory.iterdir()
+    ):
         return first
 
     day = directory / f"{month}-{report_date.day:02d}.xlsx"

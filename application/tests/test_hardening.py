@@ -1,4 +1,5 @@
 """Edge cases and regressions for the statement loader, report and maintenance commands."""
+
 import io
 import os
 import sys
@@ -35,8 +36,12 @@ class Base(unittest.TestCase):
 
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(cli, "_load", return_value=self.env.settings()), \
-                mock.patch.dict(os.environ, self.env.environ), redirect_stdout(out), redirect_stderr(err):
+        with (
+            mock.patch.object(cli, "_load", return_value=self.env.settings()),
+            mock.patch.dict(os.environ, self.env.environ),
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
             code = cli.main(list(argv))
         return code, out.getvalue() + err.getvalue()
 
@@ -83,7 +88,9 @@ class ReportRangeTests(Base):
         self.budget()
         self.statement()
         self.env.run("statement.xlsx")
-        self.statement("later.xlsx", "De 2026-07-01 a 2026-07-31", [("2026-07-05", "COMPRA LIDL", -1000)])
+        self.statement(
+            "later.xlsx", "De 2026-07-01 a 2026-07-31", [("2026-07-05", "COMPRA LIDL", -1000)]
+        )
         self.env.run("later.xlsx")
 
     def dates(self, wb):
@@ -97,7 +104,9 @@ class ReportRangeTests(Base):
     def test_only_end_date_before_latest_statement(self):
         wb = self.report(None, "2026-06-30")
         self.assertEqual(["2026-06-03"], self.dates(wb))
-        self.assertTrue(wb["Original Transactions"]["A1"].value.endswith("3 Jun 2026 to 30 Jun 2026"))
+        self.assertTrue(
+            wb["Original Transactions"]["A1"].value.endswith("3 Jun 2026 to 30 Jun 2026")
+        )
 
     # Verifies supplying only a start date after all loaded statements raises BseError.
     def test_only_start_date_after_latest_statement_is_rejected(self):
@@ -112,7 +121,9 @@ class ReportRangeTests(Base):
 
     # Verifies an explicit end date excludes later months from the Rolling Income Expenditure rows.
     def test_end_date_limits_rolling_months(self):
-        labels = [c.value for c in self.report(None, "2026-06-30")["Rolling Income Expenditure"]["A"]]
+        labels = [
+            c.value for c in self.report(None, "2026-06-30")["Rolling Income Expenditure"]["A"]
+        ]
         self.assertIn("Current month (Jun)", labels)
         self.assertNotIn("Current month (Jul)", labels)
 
@@ -126,8 +137,16 @@ class ReportRangeTests(Base):
 
     # Verifies 'report generate' rejects a --from date that is after --to with exit code 2.
     def test_command_rejects_reversed_dates(self):
-        code, output = self.cli("report", "generate", "--template", str(self.template()),
-                                "--from", "2026-07-02", "--to", "2026-07-01")
+        code, output = self.cli(
+            "report",
+            "generate",
+            "--template",
+            str(self.template()),
+            "--from",
+            "2026-07-02",
+            "--to",
+            "2026-07-01",
+        )
         self.assertEqual(2, code, output)
 
 
@@ -163,16 +182,23 @@ class ImportTests(Base):
         path = self.statement()
         settings = self.env.settings()
         with self.assertRaises(BseError):
-            watch_inbox(settings, self.env.context(settings), bank="Other", environ=self.env.environ)
+            watch_inbox(
+                settings, self.env.context(settings), bank="Other", environ=self.env.environ
+            )
         self.assertTrue(path.is_file())
 
     # Verifies watch_inbox processes a stable file and stores the resolved bank source hash on loaded rows.
     def test_watcher_loads_with_bank_name(self):
         self.statement()
         settings = self.env.settings()
-        with mock.patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]), \
-                redirect_stdout(io.StringIO()), self.assertRaises(KeyboardInterrupt):
-            watch_inbox(settings, self.env.context(settings), bank="MONTEPIO", environ=self.env.environ)
+        with (
+            mock.patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
+            redirect_stdout(io.StringIO()),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            watch_inbox(
+                settings, self.env.context(settings), bank="MONTEPIO", environ=self.env.environ
+            )
         self.assertEqual([(1,)], self.env.sql("SELECT COUNT(source) FROM statement_transaction"))
 
 
@@ -196,8 +222,21 @@ class CommandTests(Base):
         self.ok("share", "category", "Health", "--multiplier", "2")
         self.ok("share", "item", "Health", "Visits", "--inherit")
         self.assertIn("Visits", self.ok("share", "list"))
-        self.ok("budget", "item", "add", "--description", "Gas", "--major", "Utility", "--minor", "Power",
-                "--frequency", "Monthly", "--amount", "10.50")
+        self.ok(
+            "budget",
+            "item",
+            "add",
+            "--description",
+            "Gas",
+            "--major",
+            "Utility",
+            "--minor",
+            "Power",
+            "--frequency",
+            "Monthly",
+            "--amount",
+            "10.50",
+        )
         item = self.env.sql("SELECT budget_item_id FROM budget_item WHERE description='Gas'")[0][0]
         self.ok("budget", "item", "change", str(item), "--amount", "11")
         self.assertIn("1100", self.ok("budget", "item", "list"))
@@ -212,10 +251,15 @@ class CommandTests(Base):
     def test_bad_input_is_rejected(self):
         self.budget()
         for amount in ("abc", "-1", "1.005"):
-            code, _ = self.cli("budget", "income", "add", "--description", "x", f"--amount={amount}")
+            code, _ = self.cli(
+                "budget", "income", "add", "--description", "x", f"--amount={amount}"
+            )
             self.assertNotEqual(0, code, amount)
-        for argv in (("budget", "item", "change", "999"), ("category", "add", "Utility"),
-                     ("db", "backfill-source", "--bank", "Other")):
+        for argv in (
+            ("budget", "item", "change", "999"),
+            ("category", "add", "Utility"),
+            ("db", "backfill-source", "--bank", "Other"),
+        ):
             self.assertNotEqual(0, self.cli(*argv)[0], argv)
         self.assertEqual([(0,)], self.env.sql("SELECT COUNT(*) FROM budget_income"))
 

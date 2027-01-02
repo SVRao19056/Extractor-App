@@ -1,4 +1,5 @@
 """AST and static invariant tests that block common security regressions in bse."""
+
 from __future__ import annotations
 
 import ast

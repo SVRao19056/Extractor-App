@@ -29,7 +29,9 @@ class BackupTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.env.db)) as con, con:
             con.execute("DELETE FROM share_exclusion")
         with contextlib.closing(sqlite3.connect(copy)) as con:
-            self.assertEqual([("before",)], con.execute("SELECT category FROM share_exclusion").fetchall())
+            self.assertEqual(
+                [("before",)], con.execute("SELECT category FROM share_exclusion").fetchall()
+            )
         if os.name != "nt":
             self.assertEqual(0o600, copy.stat().st_mode & 0o777)
 
@@ -37,8 +39,11 @@ class BackupTests(unittest.TestCase):
     def test_only_the_newest_backups_are_kept(self):
         database = dict(self.database, backup_retain=3)
         self.folder.mkdir(exist_ok=True)
-        unrelated = [self.folder / "notes.txt", self.folder / f"other-20200101-000000-000000-x{self.env.db.suffix}",
-                     self.folder / f"{self.env.db.stem}-my-own-copy{self.env.db.suffix}"]
+        unrelated = [
+            self.folder / "notes.txt",
+            self.folder / f"other-20200101-000000-000000-x{self.env.db.suffix}",
+            self.folder / f"{self.env.db.stem}-my-own-copy{self.env.db.suffix}",
+        ]
         for path in unrelated:
             path.write_text("keep")
         made = [backup_database(database, "n") for _ in range(5)]
@@ -52,14 +57,18 @@ class BackupTests(unittest.TestCase):
         self.assertFalse(made[0].exists())
         self.assertEqual(10, len(list(self.folder.glob("*"))))
         for bad in (0, "5", True):
-            config = {"environment": {"name": "dev"},
-                      "database": {"driver": "sqlite", "path": "x", "backup_retain": bad}}
+            config = {
+                "environment": {"name": "dev"},
+                "database": {"driver": "sqlite", "path": "x", "backup_retain": bad},
+            }
             with self.assertRaises(BseError):
                 _validate(config, "dev")
 
     # Verifies backup_database returns None when the configured SQLite file does not exist yet.
     def test_nothing_to_copy(self):
-        self.assertIsNone(backup_database({"driver": "sqlite", "path": str(self.env.tmp / "none.db")}, "x"))
+        self.assertIsNone(
+            backup_database({"driver": "sqlite", "path": str(self.env.tmp / "none.db")}, "x")
+        )
 
     # Verifies backup_database warns and returns None for non-SQLite database drivers.
     def test_non_sqlite_warns_and_returns_none(self):
@@ -77,8 +86,11 @@ class BackupTests(unittest.TestCase):
         self.assertEqual([], list(self.folder.glob("broken-*")))
 
     def run_cli(self, *argv):
-        with mock.patch.object(cli, "_load", return_value=self.env.settings()), \
-                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.object(cli, "_load", return_value=self.env.settings()),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             return cli.main(list(argv))
 
     # Verifies CLI listing skips backup while db backup and data-changing commands create labelled backups.
@@ -94,8 +106,12 @@ class BackupTests(unittest.TestCase):
 
     # Verifies a CLI command is aborted and never executed when its automatic backup fails.
     def test_command_does_not_run_when_the_backup_fails(self):
-        with mock.patch.object(cli, "backup_database", side_effect=BseError("E-FILE-ACCESS", "failed")), \
-                mock.patch.object(cli, "cmd_db_migrate", return_value=0) as command:
+        with (
+            mock.patch.object(
+                cli, "backup_database", side_effect=BseError("E-FILE-ACCESS", "failed")
+            ),
+            mock.patch.object(cli, "cmd_db_migrate", return_value=0) as command,
+        ):
             self.assertNotEqual(0, self.run_cli("db", "migrate"))
         command.assert_not_called()
 

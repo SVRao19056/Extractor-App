@@ -8,6 +8,9 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
+from bse.persistence import open_repository
+from bse.persistence.sqlite import SqliteRepository
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from bse.errors import BseError
@@ -23,21 +26,27 @@ class PersonalBudgetSchemaTests(unittest.TestCase):
         for migration in sorted((project / "database" / "migrations" / "sqlite").glob("*.sql")):
             connection.executescript(migration.read_text(encoding="utf-8"))
 
-        tables = {row[0] for row in connection.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         self.assertIn("budget_category", tables)
         self.assertIn("budget_item", tables)
         self.assertIn("budget_income", tables)
-        self.assertEqual(24, connection.execute("SELECT count(*) FROM budget_category").fetchone()[0])
+        self.assertEqual(
+            24, connection.execute("SELECT count(*) FROM budget_category").fetchone()[0]
+        )
 
         connection.execute(
             "INSERT INTO budget_item "
             "(description,major_category,minor_category,payment_frequency,amount_per_frequency_minor,currency_code) "
             "VALUES (?,?,?,?,?,?)",
-            ("Groceries", "Grocery", "Grocery", "Monthly", 20000, "EUR"))
+            ("Groceries", "Grocery", "Grocery", "Monthly", 20000, "EUR"),
+        )
         connection.execute(
             "INSERT INTO budget_income (description,amount_minor,currency_code) VALUES (?,?,?)",
-            ("Main income", 181000, "EUR"))
+            ("Main income", 181000, "EUR"),
+        )
         self.assertEqual(1, connection.execute("SELECT count(*) FROM budget_item").fetchone()[0])
         self.assertEqual(1, connection.execute("SELECT count(*) FROM budget_income").fetchone()[0])
         connection.close()
@@ -118,11 +127,22 @@ class PostgresRepositoryTests(unittest.TestCase):
 
         self.assertIs(repo._conn, connection)
         self.assertEqual(repo._execute("SELECT value"), [("ok",)])
-        self.assertEqual(repo.insert_transaction({
-            "statement_id": "statement", "row_no": 1, "movement_date": "2026-11-15",
-            "value_date": "2026-11-15", "description": "test", "amount_minor": -100,
-            "ledger_balance_minor": 100, "pii_flag": False, "row_fingerprint": "fingerprint",
-        }), 123)
+        self.assertEqual(
+            repo.insert_transaction(
+                {
+                    "statement_id": "statement",
+                    "row_no": 1,
+                    "movement_date": "2026-11-15",
+                    "value_date": "2026-11-15",
+                    "description": "test",
+                    "amount_minor": -100,
+                    "ledger_balance_minor": 100,
+                    "pii_flag": False,
+                    "row_fingerprint": "fingerprint",
+                }
+            ),
+            123,
+        )
         repo.begin()
         repo.commit()
         repo.rollback()
@@ -133,7 +153,9 @@ class PostgresRepositoryTests(unittest.TestCase):
 
     # Verifies PostgresRepository maps connection, query and script failures to typed BseError codes.
     def test_connect_and_write_errors_are_mapped(self):
-        psycopg = types.SimpleNamespace(connect=lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("denied")))
+        psycopg = types.SimpleNamespace(
+            connect=lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("denied"))
+        )
         repo = PostgresRepository({"host": "localhost", "dbname": "bse", "user": "bse"})
         with (
             patch.dict(sys.modules, {"psycopg": psycopg}),
@@ -156,18 +178,21 @@ class PostgresRepositoryTests(unittest.TestCase):
     # Verifies PostgresRepository._adapt parses ISO date strings and _ignore_insert uses ON CONFLICT DO NOTHING.
     def test_adapt_and_insert_ignore_helpers(self):
         repo = PostgresRepository({}, {})
-        self.assertEqual(repo._adapt(("2026-11-15", "unchanged")), (date(2026, 11, 15), "unchanged"))
+        self.assertEqual(
+            repo._adapt(("2026-11-15", "unchanged")), (date(2026, 11, 15), "unchanged")
+        )
         self.assertIn("ON CONFLICT DO NOTHING", repo._ignore_insert("table", ("id",)))
 
 
 class SqliteAndBaseRepositoryTests(unittest.TestCase):
     # Verifies open_repository dispatches to PostgresRepository and rejects unsupported database drivers.
     def test_open_repository_postgres_and_unknown_driver(self):
-        from bse.persistence import open_repository
         connection = FakeConnection()
         psycopg = types.SimpleNamespace(connect=lambda **_kwargs: connection)
         with patch.dict(sys.modules, {"psycopg": psycopg}):
-            repo = open_repository({"driver": "postgres", "host": "localhost", "dbname": "bse", "user": "bse"})
+            repo = open_repository(
+                {"driver": "postgres", "host": "localhost", "dbname": "bse", "user": "bse"}
+            )
         self.assertIsInstance(repo, PostgresRepository)
         repo.close()
 
@@ -177,7 +202,6 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
 
     # Verifies SqliteRepository maps connect, constraint, insert_id and script failures and ignores idle rollback errors.
     def test_sqlite_error_mapping_and_rollback(self):
-        from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:
             blocker = Path(td) / "not-a-dir"
             blocker.write_text("x", encoding="utf-8")
@@ -210,7 +234,6 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
 
     # Verifies missing migrations folders and checksum-modified applied migrations raise E-DB-SCHEMA.
     def test_migrations_dir_missing_and_modified_migration_detected(self):
-        from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:
             mig_dir = Path(td) / "migrations"
             (mig_dir / "sqlite").mkdir(parents=True)
@@ -226,7 +249,9 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
 
                 with patch.dict(os.environ, {"BSE_MIGRATIONS_DIR": str(mig_dir)}):
                     self.assertEqual(repo.migrate(), ["0001_test"])
-                    sql_file.write_text("CREATE TABLE sample (id INTEGER PRIMARY KEY, x TEXT);", encoding="utf-8")
+                    sql_file.write_text(
+                        "CREATE TABLE sample (id INTEGER PRIMARY KEY, x TEXT);", encoding="utf-8"
+                    )
                     with self.assertRaises(BseError) as raised:
                         repo.migrate()
                     self.assertEqual(raised.exception.code, "E-DB-SCHEMA")
@@ -238,32 +263,65 @@ class SqliteAndBaseRepositoryTests(unittest.TestCase):
 
     # Verifies update_run ignores non-updatable columns and statement_data_exists matches fingerprint sets accurately.
     def test_update_run_empty_and_statement_data_exists(self):
-        from bse.persistence.sqlite import SqliteRepository
         with tempfile.TemporaryDirectory() as td:
             repo = SqliteRepository(str(Path(td) / "db.sqlite3"))
             repo.connect()
             try:
                 repo.migrate()
                 repo.update_run("nonexistent", unknown_col="ignored")  # no updatable columns: no-op
-                self.assertFalse(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"]))
-                repo.insert_run({
-                    "run_id": "r1", "started_at": "2026-11-01T00:00:00Z", "environment": "dev",
-                    "app_version": "0.1.0", "profile_id": "p", "profile_version": "1",
-                    "region_code": "PT", "currency_code": "EUR", "settings_digest": "d",
-                    "hmac_key_id": "k1", "input_file_sha256": "s", "input_file_name": "f", "status": "COMPLETED",
-                })
-                repo.insert_statement({
-                    "statement_id": "s1", "run_id": "r1", "region_code": "PT", "currency_code": "EUR",
-                    "account_hash": "acc", "holder_hash": "hol", "hmac_key_id": "k1",
-                    "period_from": "2026-11-01", "period_to": "2026-11-30",
-                })
-                repo.insert_transaction({
-                    "statement_id": "s1", "row_no": 1, "movement_date": "2026-11-02",
-                    "value_date": "2026-11-02", "description": "desc", "amount_minor": -100,
-                    "ledger_balance_minor": 900, "pii_flag": 0, "row_fingerprint": "fp1", "source": "src",
-                })
-                self.assertTrue(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"]))
-                self.assertFalse(repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp2"]))
+                self.assertFalse(
+                    repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"])
+                )
+                repo.insert_run(
+                    {
+                        "run_id": "r1",
+                        "started_at": "2026-11-01T00:00:00Z",
+                        "environment": "dev",
+                        "app_version": "0.1.0",
+                        "profile_id": "p",
+                        "profile_version": "1",
+                        "region_code": "PT",
+                        "currency_code": "EUR",
+                        "settings_digest": "d",
+                        "hmac_key_id": "k1",
+                        "input_file_sha256": "s",
+                        "input_file_name": "f",
+                        "status": "COMPLETED",
+                    }
+                )
+                repo.insert_statement(
+                    {
+                        "statement_id": "s1",
+                        "run_id": "r1",
+                        "region_code": "PT",
+                        "currency_code": "EUR",
+                        "account_hash": "acc",
+                        "holder_hash": "hol",
+                        "hmac_key_id": "k1",
+                        "period_from": "2026-11-01",
+                        "period_to": "2026-11-30",
+                    }
+                )
+                repo.insert_transaction(
+                    {
+                        "statement_id": "s1",
+                        "row_no": 1,
+                        "movement_date": "2026-11-02",
+                        "value_date": "2026-11-02",
+                        "description": "desc",
+                        "amount_minor": -100,
+                        "ledger_balance_minor": 900,
+                        "pii_flag": 0,
+                        "row_fingerprint": "fp1",
+                        "source": "src",
+                    }
+                )
+                self.assertTrue(
+                    repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp1"])
+                )
+                self.assertFalse(
+                    repo.statement_data_exists("acc", "2026-11-01", "2026-11-30", "EUR", ["fp2"])
+                )
             finally:
                 repo.close()
 

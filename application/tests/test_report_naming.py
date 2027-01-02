@@ -32,5 +32,4 @@ class ReportNamingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             (directory / "Dec.xlsx").touch()
-            self.assertEqual("Dec-20.xlsx",
-                             next_report_path(directory, date(2026, 12, 20)).name)
+            self.assertEqual("Dec-20.xlsx", next_report_path(directory, date(2026, 12, 20)).name)

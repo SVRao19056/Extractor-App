@@ -1,7 +1,13 @@
 import os
 import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+import openpyxl
+
+from bse import intake
+from bse.watcher import _route
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -11,6 +17,8 @@ from helpers import Env, edit_config
 from bse.errors import BseError
 from bse.pipeline import RunResult
 from bse.watcher import watch_inbox
+
+STABLE_SCAN_COUNT = 2  # Number of unchanged scans needed before processing.
 
 
 class WatcherTests(unittest.TestCase):
@@ -36,11 +44,12 @@ class WatcherTests(unittest.TestCase):
         result = RunResult("run-no-action", "DUPLICATE")
         calls = {"sleep": 0}
         with patch("bse.watcher.run_extract", return_value=result) as extract:
+
             def sleep(_):
                 calls["sleep"] += 1
                 if calls["sleep"] == 1:
                     path.write_bytes(path.read_bytes() + b"changed")
-                elif calls["sleep"] == 2:
+                elif calls["sleep"] == STABLE_SCAN_COUNT:
                     self.assertFalse(extract.called)
                 else:
                     raise KeyboardInterrupt
@@ -67,8 +76,12 @@ class WatcherTests(unittest.TestCase):
         ):
             watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
         self.assertTrue((next(self.env.errors.glob("statement_*.xlsx.error"))).is_file())
-        self.assertEqual((next(self.env.errors.glob("statement_*.xlsx.error.reason"))).read_text(encoding="utf-8").strip(),
-                         "E-FILE-FORMAT")
+        self.assertEqual(
+            (next(self.env.errors.glob("statement_*.xlsx.error.reason")))
+            .read_text(encoding="utf-8")
+            .strip(),
+            "E-FILE-FORMAT",
+        )
 
     # Verifies legacy .xls files are picked up and routed to errors as E-FILE-FORMAT instead of ignored.
     def test_legacy_xls_is_routed_as_a_format_failure(self):
@@ -83,8 +96,12 @@ class WatcherTests(unittest.TestCase):
         ):
             watch_inbox(self.env.settings(), self.env.context(), environ=self.env.environ)
         self.assertTrue((next(self.env.errors.glob("statement_*.xls.error"))).is_file())
-        self.assertEqual((next(self.env.errors.glob("statement_*.xls.error.reason"))).read_text(encoding="utf-8").strip(),
-                         "E-FILE-FORMAT")
+        self.assertEqual(
+            (next(self.env.errors.glob("statement_*.xls.error.reason")))
+            .read_text(encoding="utf-8")
+            .strip(),
+            "E-FILE-FORMAT",
+        )
 
     # Verifies COMPLETED files are moved to processed keeping their original filename with a .processed suffix.
     def test_processed_file_keeps_original_name(self):
@@ -102,8 +119,9 @@ class WatcherTests(unittest.TestCase):
     # Verifies partial duplicate runs write a .duplicate-rows sidecar listing the skipped row numbers.
     def test_partial_duplicate_file_writes_duplicate_row_report(self):
         self.env.workbook()
-        result = RunResult("run-partial", "COMPLETED", duplicate_rows=2,
-                           duplicate_row_numbers=[18, 19])
+        result = RunResult(
+            "run-partial", "COMPLETED", duplicate_rows=2, duplicate_row_numbers=[18, 19]
+        )
         with (
             patch("bse.watcher.run_extract", return_value=result),
             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
@@ -115,8 +133,9 @@ class WatcherTests(unittest.TestCase):
         routed = processed / "statement.xlsx.processed"
         report = processed / "statement.xlsx.processed.duplicate-rows"
         self.assertTrue(routed.is_file())
-        self.assertEqual(report.read_text(encoding="utf-8").strip(),
-                         "Duplicate row numbers: 18, 19")
+        self.assertEqual(
+            report.read_text(encoding="utf-8").strip(), "Duplicate row numbers: 18, 19"
+        )
 
     # Verifies a filename collision in Duplicate File appends the run_id suffix to avoid overwriting.
     def test_duplicate_folder_collision_uses_run_id_suffix(self):
@@ -140,8 +159,9 @@ class WatcherTests(unittest.TestCase):
         processed = self.env.tmp / "processed"
         processed.mkdir(parents=True, exist_ok=True)
         (processed / "statement.xlsx.processed").write_text("existing", encoding="utf-8")
-        result = RunResult("processed-collision", "COMPLETED", duplicate_rows=1,
-                           duplicate_row_numbers=[18])
+        result = RunResult(
+            "processed-collision", "COMPLETED", duplicate_rows=1, duplicate_row_numbers=[18]
+        )
         with (
             patch("bse.watcher.run_extract", return_value=result),
             patch("bse.watcher.time.sleep", side_effect=[None, KeyboardInterrupt]),
@@ -152,8 +172,7 @@ class WatcherTests(unittest.TestCase):
         routed = processed / "statement.xlsx.processed.processed-collision"
         report = processed / "statement.xlsx.processed.processed-collision.duplicate-rows"
         self.assertTrue(routed.is_file())
-        self.assertEqual(report.read_text(encoding="utf-8").strip(),
-                         "Duplicate row numbers: 18")
+        self.assertEqual(report.read_text(encoding="utf-8").strip(), "Duplicate row numbers: 18")
 
     # Verifies watch_inbox refuses a processed/archive folder nested inside the inbox.
     def test_processed_folder_cannot_be_inside_inbox(self):
@@ -173,32 +192,49 @@ class WatcherTests(unittest.TestCase):
 
     # Verifies _route ignores missing paths, rejects non-terminal statuses and wraps OSError as E-FILE-ROUTE.
     def test_route_edge_cases(self):
-        from bse.watcher import _route
         missing = self.env.inbox / "gone.xlsx"
-        _route(missing, RunResult("r", "COMPLETED"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+        _route(
+            missing,
+            RunResult("r", "COMPLETED"),
+            self.env.tmp / "p",
+            self.env.errors,
+            self.env.tmp / "d",
+        )
 
         path = self.env.workbook()
         with self.assertRaises(BseError) as raised:
-            _route(path, RunResult("r", "DRY_RUN"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+            _route(
+                path,
+                RunResult("r", "DRY_RUN"),
+                self.env.tmp / "p",
+                self.env.errors,
+                self.env.tmp / "d",
+            )
         self.assertEqual(raised.exception.code, "E-INTERNAL")
 
         with patch("bse.watcher._move_private", side_effect=OSError("disk full")):
             with self.assertRaises(BseError) as raised:
-                _route(path, RunResult("r", "COMPLETED"), self.env.tmp / "p", self.env.errors, self.env.tmp / "d")
+                _route(
+                    path,
+                    RunResult("r", "COMPLETED"),
+                    self.env.tmp / "p",
+                    self.env.errors,
+                    self.env.tmp / "d",
+                )
             self.assertEqual(raised.exception.code, "E-FILE-ROUTE")
 
     # A wrong workbook in unmatched_items is filed under errors with a reason, both directly and by the watcher.
     def test_bad_update_workbook_is_filed_under_errors(self):
-        import openpyxl
-
-        from bse import intake
 
         folder = self.env.inbox / intake.UNMATCHED
         folder.mkdir(parents=True, exist_ok=True)
         bad = folder / "bad.xlsx"
         openpyxl.Workbook().save(bad)
         settings = self.env.settings()
-        self.assertEqual("errors", intake.handle(settings, bad, intake.UNMATCHED, folder, environ=self.env.environ))
+        self.assertEqual(
+            "errors",
+            intake.handle(settings, bad, intake.UNMATCHED, folder, environ=self.env.environ),
+        )
         self.assertFalse(bad.exists())
         self.assertEqual(1, len(list((folder / "errors").glob("bad__*.xlsx"))))
 
@@ -211,10 +247,8 @@ class WatcherTests(unittest.TestCase):
         note = next((folder / "errors").glob("bad2__*.txt")).read_text(encoding="utf-8")
         self.assertIn("status=errors", note)
 
-
     # Verifies watch_inbox rejects invalid poll_seconds, handles mkdir/iterdir OSError and skips vanished files.
     def test_watch_inbox_validation_and_os_errors(self):
-        from pathlib import Path
         settings = self.env.settings()
         ctx = self.env.context(settings)
         for bad_poll in (0, 3601, True, "5"):
@@ -239,7 +273,9 @@ class WatcherTests(unittest.TestCase):
         def vanished(p, *a, **kw):
             if p == path and kw.get("follow_symlinks", True):
                 calls["n"] += 1
-                if calls["n"] >= 2:  # is_file() passes, then stat() raises FileNotFoundError
+                if (
+                    calls["n"] >= STABLE_SCAN_COUNT
+                ):  # is_file() passes, then stat() raises FileNotFoundError
                     raise FileNotFoundError
             return real_stat(p, *a, **kw)
 

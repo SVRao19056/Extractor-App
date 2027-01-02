@@ -236,7 +236,9 @@ class OktaBridgeTests(unittest.TestCase):
             return httpx.Response(200, json={"id": "00u_recovered_user", "status": "ACTIVE"})
 
         with (
-            mock.patch.object(retry_recoverable, "__defaults__", (RetryPolicy(), None, mock.MagicMock())) as patched_defaults,
+            mock.patch.object(
+                retry_recoverable, "__defaults__", (RetryPolicy(), None, mock.MagicMock())
+            ) as patched_defaults,
             IdentityService(
                 IdentityPolicy(),
                 _FakeGeo(),
@@ -316,8 +318,6 @@ class OktaBridgeTests(unittest.TestCase):
                 svc.complete_pqc_authenticator_enrollment(None)  # type: ignore[arg-type]
             self.assertEqual("E-APP-POLICY", disabled_complete_ctx.exception.code)
 
-
-
     def test_invalid_and_expired_pqc_enrollment_otps_fail_closed(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"id": "00u_otp_expiry_user", "status": "ACTIVE"})
@@ -389,8 +389,12 @@ class OktaBridgeTests(unittest.TestCase):
             )
             e_otp = self.notifier.latest_code_for("totp.user@example.test")
             p_otp = self.notifier.latest_code_for("+351912345681")
-            session = bridge.verify_enrollment_channel(session=session, channel="email", otp_code=e_otp)
-            session = bridge.verify_enrollment_channel(session=session, channel="phone", otp_code=p_otp)
+            session = bridge.verify_enrollment_channel(
+                session=session, channel="email", otp_code=e_otp
+            )
+            session = bridge.verify_enrollment_channel(
+                session=session, channel="phone", otp_code=p_otp
+            )
             linked = bridge.complete_dual_enrollment(session=session)
             self.assertEqual("fct_totp_1", linked.factor_id)
             self.assertTrue(audit.verify())
@@ -425,6 +429,7 @@ class OktaBridgeTests(unittest.TestCase):
             with self.assertRaises(CodedIdentityError) as partial_ctx:
                 svc.complete_pqc_authenticator_enrollment(partial)
             self.assertEqual("E-MFA-CODE", partial_ctx.exception.code)
+
 
 if __name__ == "__main__":
     unittest.main()

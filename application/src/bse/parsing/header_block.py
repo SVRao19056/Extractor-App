@@ -1,4 +1,5 @@
 """M4: header block (label row followed by value row) into canonical fields (FR-06)."""
+
 from __future__ import annotations
 
 import re
@@ -21,7 +22,9 @@ def extract_header_block(rows: list, profile: SourceProfile) -> tuple[dict, int]
     unknown = 0
     for label_row, value_row in profile.header_pairs:
         if label_row > len(rows) or value_row > len(rows):
-            raise BseError("E-LAYOUT-MISSING-LABEL", "header block is shorter than the profile expects")
+            raise BseError(
+                "E-LAYOUT-MISSING-LABEL", "header block is shorter than the profile expects"
+            )
         lrow, vrow = rows[label_row - 1], rows[value_row - 1]
         for col, label in enumerate(lrow):
             if label is None or (isinstance(label, str) and not label.strip()):
@@ -35,5 +38,7 @@ def extract_header_block(rows: list, profile: SourceProfile) -> tuple[dict, int]
             fields[canon] = vrow[col] if col < len(vrow) else None
     missing = [f for f in profile.header_required if f not in fields or fields[f] in (None, "")]
     if missing:
-        raise BseError("E-LAYOUT-MISSING-LABEL", "required header fields missing: " + ", ".join(missing))
+        raise BseError(
+            "E-LAYOUT-MISSING-LABEL", "required header fields missing: " + ", ".join(missing)
+        )
     return fields, unknown

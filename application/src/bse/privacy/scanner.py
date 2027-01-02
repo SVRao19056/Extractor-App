@@ -1,4 +1,5 @@
 """M5: PII scanner. Findings never store the matched text (FR-08)."""
+
 from __future__ import annotations
 
 import re
@@ -6,6 +7,8 @@ from dataclasses import dataclass, field
 
 from .hasher import PiiHasher
 from .rules import PRIORITY, PiiRule, Span, WordListRule, fold
+
+MIN_ACCOUNT_DIGITS = 6  # Minimum digit count needed to add a seed account variant.
 
 
 @dataclass(frozen=True)
@@ -26,7 +29,13 @@ class ScanResult:
 
 
 class PiiScanner:
-    def __init__(self, rules: list[PiiRule], hasher: PiiHasher, global_action: str = "redact", min_part_len: int = 4):
+    def __init__(
+        self,
+        rules: list[PiiRule],
+        hasher: PiiHasher,
+        global_action: str = "redact",
+        min_part_len: int = 4,
+    ):
         self._rules = list(rules)
         self._hasher = hasher
         self._token = re.compile(rf"\[PII:[A-Z0-9_]+:[0-9a-f]{{{hasher.token_hex_len}}}\]")
@@ -44,7 +53,7 @@ class PiiScanner:
 
     def add_seed_account(self, account: str) -> None:
         digits = re.sub(r"\D", "", account)
-        forms = [account.strip()] + ([digits] if len(digits) >= 6 else [])
+        forms = [account.strip()] + ([digits] if len(digits) >= MIN_ACCOUNT_DIGITS else [])
         self._seed_words.setdefault("BANK_ACCOUNT", []).extend(forms)
         self._rebuild()
 
@@ -74,9 +83,13 @@ class PiiScanner:
         findings, out = [], text
         for s in reversed(chosen):
             action = "redact" if force_redact else ("flag" if self._flag_all else s.action)
-            token = self._hasher.token(s.category, text[s.start:s.end]) if action == "redact" else None
+            token = (
+                self._hasher.token(s.category, text[s.start : s.end])
+                if action == "redact"
+                else None
+            )
             if token:
-                out = out[:s.start] + token + out[s.end:]
+                out = out[: s.start] + token + out[s.end :]
             findings.append(Finding(s.rule_id, s.source, s.category, s.start, s.end, action, token))
         findings.reverse()
         return ScanResult(out, findings)

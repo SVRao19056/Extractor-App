@@ -25,10 +25,16 @@ class ReleaseTests(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "t@example.test")
         self.git("config", "user.name", "Test")
-        self.records([row("FEAT-001"), row("FEAT-002", "Not merged")], [row("ENH-001")], [row("DEF-001", "Open")])
+        self.records(
+            [row("FEAT-001"), row("FEAT-002", "Not merged")],
+            [row("ENH-001")],
+            [row("DEF-001", "Open")],
+        )
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True).stdout
+        return subprocess.run(
+            ["git", "-C", str(self.root), *args], check=True, capture_output=True, text=True
+        ).stdout
 
     def records(self, *tables):
         for (_, name), rows in zip(release.RECORDS, tables, strict=False):

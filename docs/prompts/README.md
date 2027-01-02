@@ -89,3 +89,4 @@ Do not paste PII or raw statement data into prompts. Reference the attachment by
 | P-080 | 80_ruff_high_severity_fix.md | Ruff critical, high, and medium fixes |
 | P-081 | 81_ruff_low_severity_fix.md | Ruff low-severity fixes |
 | P-082 | 82_offline_network_policy_ai_hardening.md | Offline network policy and AI-hacking defenses |
+| P-084 | 84_ruff_clean_ci.md | Repository-wide Ruff remediation and clean CI |

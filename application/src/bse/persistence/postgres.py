@@ -3,16 +3,20 @@
 UNTESTED: psycopg and a PostgreSQL server were not available when this was written (see
 documentation/05_software_versions.md). Treat as a reviewed template until the Testing environment exists.
 """
+
 from __future__ import annotations
 
+import importlib
 import os
 from contextlib import suppress
 from datetime import date
 
 from ..errors import BseError
-from .base import Repository, validate_sql_identifier, validate_sql_identifiers
+from .base import TXN_COLS, Repository, validate_sql_identifier, validate_sql_identifiers
 
 _DATE_COLS = {"period_from", "period_to", "movement_date", "value_date"}
+CONNECT_TIMEOUT_SECONDS = 10  # Bound each PostgreSQL connection attempt.
+ISO_DATE_LENGTH = 10  # ISO-8601 date strings contain ten characters.
 
 
 class PostgresRepository(Repository):
@@ -25,16 +29,20 @@ class PostgresRepository(Repository):
         self._conn = None
 
     def connect(self) -> None:
-        try:
-            import psycopg
-        except ImportError:
-            raise BseError("E-DB-CONNECT", "psycopg is not installed") from None
         c = self._cfg
         try:
+            psycopg = importlib.import_module("psycopg")
             self._conn = psycopg.connect(
-                host=c["host"], port=c.get("port", 5432), dbname=c["dbname"], user=c["user"],
-                password=self._environ.get("BSE_DB_PASSWORD"), sslmode=c.get("sslmode", "verify-full"),
-                sslrootcert=c.get("sslrootcert"), autocommit=True, connect_timeout=10)
+                host=c["host"],
+                port=c.get("port", 5432),
+                dbname=c["dbname"],
+                user=c["user"],
+                password=self._environ.get("BSE_DB_PASSWORD"),
+                sslmode=c.get("sslmode", "verify-full"),
+                sslrootcert=c.get("sslrootcert"),
+                autocommit=True,
+                connect_timeout=CONNECT_TIMEOUT_SECONDS,
+            )
         except Exception as exc:  # noqa: BLE001 - driver messages can echo connection details
             raise BseError("E-DB-CONNECT", type(exc).__name__) from None
 
@@ -45,8 +53,16 @@ class PostgresRepository(Repository):
 
     @staticmethod
     def _adapt(params):
-        return tuple(date.fromisoformat(p) if isinstance(p, str) and len(p) == 10 and p[4] == "-" and p[7] == "-"
-                     and p.replace("-", "").isdigit() else p for p in params)
+        return tuple(
+            date.fromisoformat(p)
+            if isinstance(p, str)
+            and len(p) == ISO_DATE_LENGTH
+            and p[4] == "-"
+            and p[7] == "-"
+            and p.replace("-", "").isdigit()
+            else p
+            for p in params
+        )
 
     def _execute(self, sql, params=()):
         try:
@@ -59,28 +75,43 @@ class PostgresRepository(Repository):
         safe_table = validate_sql_identifier(table)
         safe_cols = validate_sql_identifiers(cols)
         marks = ",".join([self.ph] * len(safe_cols))
-        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS and data.get(c) else data.get(c) for c in safe_cols)
+        vals = tuple(
+            date.fromisoformat(data[c]) if c in _DATE_COLS and data.get(c) else data.get(c)
+            for c in safe_cols
+        )
         self._execute(f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({marks})", vals)
 
     def insert_transaction(self, data):
-        from .base import TXN_COLS
         safe_cols = validate_sql_identifiers(TXN_COLS)
         marks = ",".join([self.ph] * len(safe_cols))
-        vals = tuple(date.fromisoformat(data[c]) if c in _DATE_COLS else data.get(c) for c in safe_cols)
-        rows = self._execute(f"INSERT INTO statement_transaction ({','.join(safe_cols)}) VALUES ({marks}) "
-                             "RETURNING transaction_id", vals)
+        vals = tuple(
+            date.fromisoformat(data[c]) if c in _DATE_COLS else data.get(c) for c in safe_cols
+        )
+        rows = self._execute(
+            f"INSERT INTO statement_transaction ({','.join(safe_cols)}) VALUES ({marks}) "
+            "RETURNING transaction_id",
+            vals,
+        )
         return rows[0][0]
 
     def _insert_id(self, sql, params, id_col):  # not used: insert_transaction is overridden
         raise NotImplementedError
 
-    def statement_data_exists(self, account_hash, period_from, period_to, currency, row_fingerprints):
-        return super().statement_data_exists(account_hash, date.fromisoformat(period_from),
-                                             date.fromisoformat(period_to), currency, row_fingerprints)
+    def statement_data_exists(
+        self, account_hash, period_from, period_to, currency, row_fingerprints
+    ):
+        return super().statement_data_exists(
+            account_hash,
+            date.fromisoformat(period_from),
+            date.fromisoformat(period_to),
+            currency,
+            row_fingerprints,
+        )
 
     def transaction_keys(self, account_hash, period_from, period_to, currency):
-        return super().transaction_keys(account_hash, date.fromisoformat(period_from),
-                                        date.fromisoformat(period_to), currency)
+        return super().transaction_keys(
+            account_hash, date.fromisoformat(period_from), date.fromisoformat(period_to), currency
+        )
 
     def _script(self, sql):
         try:
@@ -91,8 +122,10 @@ class PostgresRepository(Repository):
     def _ignore_insert(self, table, cols):
         safe_table = validate_sql_identifier(table)
         safe_cols = validate_sql_identifiers(cols)
-        return (f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({','.join(['%s'] * len(safe_cols))}) "
-                "ON CONFLICT DO NOTHING")
+        return (
+            f"INSERT INTO {safe_table} ({','.join(safe_cols)}) VALUES ({','.join(['%s'] * len(safe_cols))}) "
+            "ON CONFLICT DO NOTHING"
+        )
 
     def begin(self):
         self._execute("BEGIN")

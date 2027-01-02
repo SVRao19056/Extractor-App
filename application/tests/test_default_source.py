@@ -26,7 +26,9 @@ class DefaultSourceTests(unittest.TestCase):
             self.repo._execute(
                 "INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
                 "amount_minor,ledger_balance_minor,row_fingerprint,source) VALUES ('s',?,'2026-01-01',"
-                "'2026-01-01','x',-1,0,?,?)", (number, str(number), source))
+                "'2026-01-01','x',-1,0,?,?)",
+                (number, str(number), source),
+            )
 
     def apply(self, *banks):
         settings = dataclasses.replace(self.env.settings(), banks=banks)
@@ -36,7 +38,10 @@ class DefaultSourceTests(unittest.TestCase):
         return out.getvalue()
 
     def sources(self):
-        return [r[0] for r in self.repo._execute("SELECT source FROM statement_transaction ORDER BY row_no")]
+        return [
+            r[0]
+            for r in self.repo._execute("SELECT source FROM statement_transaction ORDER BY row_no")
+        ]
 
     # The single configured name fills empty rows only, as a hash, after a backup.
     def test_single_bank_fills_empty_rows_with_a_hash(self):

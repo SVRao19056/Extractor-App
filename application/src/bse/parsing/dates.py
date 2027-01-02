@@ -1,4 +1,5 @@
 """M4: strict date and time parsing driven by the profile locale (FR-09)."""
+
 from __future__ import annotations
 
 import re
@@ -6,6 +7,8 @@ from datetime import date, datetime
 
 from ..context import LocaleRules
 from ..errors import BseError
+
+DATE_PART_COUNT = 2  # A parsed period must contain exactly a start and end date.
 
 
 def _try(text: str, formats) -> set:
@@ -51,7 +54,7 @@ def parse_period(text, regex: str, locale: LocaleRules) -> tuple[date, date]:
     if not isinstance(text, str):
         raise BseError("E-PARSE-DATE", "period text missing")
     m = re.search(regex, text, re.ASCII)
-    if not m or len(m.groups()) != 2:
+    if not m or len(m.groups()) != DATE_PART_COUNT:
         raise BseError("E-PARSE-DATE", "period text does not match the profile pattern")
     a = parse_date(m.group(1), locale, field="period_from")
     b = parse_date(m.group(2), locale, field="period_to")

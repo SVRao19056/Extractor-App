@@ -1,4 +1,5 @@
 """M8: tamper-evident runtime audit chain (ADR-08, FR-15). Details are allow-listed (SEC-09)."""
+
 from __future__ import annotations
 
 import getpass
@@ -9,21 +10,58 @@ import json
 from .errors import BseError
 from .persistence.base import Repository, utc_now
 
-ALLOWED_DETAIL = frozenset({"code", "env", "profile_id", "profile_version", "region", "currency", "rows_read",
-                            "rows_loaded", "warnings", "pii_findings", "settings_digest", "file_sha256", "status",
-                            "applied"})
-EVENT_TYPES = frozenset({"RUN_STARTED", "RUN_COMPLETED", "RUN_REJECTED", "RUN_FAILED", "RUN_DUPLICATE",
-                         "RUN_DRY", "SETTINGS_CHANGED", "MIGRATION_APPLIED"})
+ALLOWED_DETAIL = frozenset(
+    {
+        "code",
+        "env",
+        "profile_id",
+        "profile_version",
+        "region",
+        "currency",
+        "rows_read",
+        "rows_loaded",
+        "warnings",
+        "pii_findings",
+        "settings_digest",
+        "file_sha256",
+        "status",
+        "applied",
+    }
+)
+EVENT_TYPES = frozenset(
+    {
+        "RUN_STARTED",
+        "RUN_COMPLETED",
+        "RUN_REJECTED",
+        "RUN_FAILED",
+        "RUN_DUPLICATE",
+        "RUN_DRY",
+        "SETTINGS_CHANGED",
+        "MIGRATION_APPLIED",
+    }
+)
 GENESIS = "0" * 64
 
 
 def _canonical(event_ts, run_id, actor, event_type, detail: dict) -> str:
-    return json.dumps({"event_ts": event_ts, "run_id": run_id, "actor": actor, "event_type": event_type,
-                       "detail": detail}, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return json.dumps(
+        {
+            "event_ts": event_ts,
+            "run_id": run_id,
+            "actor": actor,
+            "event_type": event_type,
+            "detail": detail,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    )
 
 
 def _hash(key: bytes, prev_hash: str, canonical: str) -> str:
-    return hmac.new(key, (prev_hash + "\x1f" + canonical).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(
+        key, (prev_hash + "\x1f" + canonical).encode("utf-8"), hashlib.sha256
+    ).hexdigest()
 
 
 def current_actor() -> str:
@@ -47,10 +85,19 @@ class AuditLogger:
         try:
             seq, prev = repo.audit_tail()
             canonical = _canonical(ts, run_id, self._actor, event_type, clean)
-            repo.audit_insert({"event_ts": ts, "run_id": run_id, "actor": self._actor, "event_type": event_type,
-                               "detail_json": json.dumps(clean, sort_keys=True, separators=(",", ":"),
-                                                         ensure_ascii=True),
-                               "prev_hash": prev, "event_hash": _hash(self._key, prev, canonical)})
+            repo.audit_insert(
+                {
+                    "event_ts": ts,
+                    "run_id": run_id,
+                    "actor": self._actor,
+                    "event_type": event_type,
+                    "detail_json": json.dumps(
+                        clean, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+                    ),
+                    "prev_hash": prev,
+                    "event_hash": _hash(self._key, prev, canonical),
+                }
+            )
             repo.commit()
         except BseError:
             repo.rollback()
@@ -60,7 +107,16 @@ class AuditLogger:
     def verify_chain(self) -> tuple[int, int]:
         """Return (first_broken_seq or 0, number_of_events)."""
         prev, count = GENESIS, 0
-        for seq, ts, run_id, actor, etype, detail_json, prev_hash, event_hash in self._repo.audit_rows():
+        for (
+            seq,
+            ts,
+            run_id,
+            actor,
+            etype,
+            detail_json,
+            prev_hash,
+            event_hash,
+        ) in self._repo.audit_rows():
             count += 1
             try:
                 detail = json.loads(detail_json)

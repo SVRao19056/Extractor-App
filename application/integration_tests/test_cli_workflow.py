@@ -1,4 +1,5 @@
 """The real commands, run as separate processes in a throw-away home folder. Synthetic data only."""
+
 import os
 import shutil
 import subprocess
@@ -26,8 +27,10 @@ class CliWorkflowTests(unittest.TestCase):
         self.home = Path(temp.name)
         config = self.home / ".config" / "bse"
         config.mkdir(parents=True)
-        for example, name in (("user_settings.yaml.example", "user_settings.yaml"),
-                              ("pii_rules.user.yaml.example", "pii_rules.user.yaml")):
+        for example, name in (
+            ("user_settings.yaml.example", "user_settings.yaml"),
+            ("pii_rules.user.yaml.example", "pii_rules.user.yaml"),
+        ):
             shutil.copy(APP / "user" / example, config / name)
             (config / name).chmod(0o600)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("BSE_")}
@@ -36,8 +39,16 @@ class CliWorkflowTests(unittest.TestCase):
         self.manual = manual_workbook(self.home / "manual.xlsx")
 
     def run_bse(self, *args, expect=0) -> str:
-        done = subprocess.run([sys.executable, str(RUNNER), *map(str, args)], check=False, env=self.env,
-                              capture_output=True, text=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
+        done = subprocess.run(
+            [sys.executable, str(RUNNER), *map(str, args)],
+            check=False,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+            stdin=subprocess.DEVNULL,
+        )
         self.assertEqual(expect, done.returncode, f"{args}\n{done.stdout}\n{done.stderr}")
         return done.stdout + done.stderr
 
@@ -69,7 +80,10 @@ class CliWorkflowTests(unittest.TestCase):
     # Verifies 'report generate' refuses to run (exit 3) before any bank statement has been extracted.
     def test_report_is_refused_before_a_statement_is_loaded(self):
         self.prepare()
-        self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
+        self.assertIn(
+            "no bank transactions",
+            self.run_bse("report", "generate", "--template", self.manual, expect=3),
+        )
 
     # Verifies extract -> report generate -> fill unmatched items -> mapping import -> clean re-generation.
     def test_extract_report_correct_and_rerun(self):
@@ -96,9 +110,21 @@ class CliWorkflowTests(unittest.TestCase):
         self.load_statement()
         self.run_bse("category", "add", "Travel")
         self.run_bse("rule", "set", "a", "--merchant", "Shop", "--category", "Travel")
-        output = self.run_bse("report", "generate", "--template", self.manual, "--from", "2000-01-01",
-                              "--to", "2099-12-31")
-        path = Path(next(x for x in output.splitlines() if x.startswith("report generated: ")).split(": ", 1)[1])
+        output = self.run_bse(
+            "report",
+            "generate",
+            "--template",
+            self.manual,
+            "--from",
+            "2000-01-01",
+            "--to",
+            "2099-12-31",
+        )
+        path = Path(
+            next(x for x in output.splitlines() if x.startswith("report generated: ")).split(
+                ": ", 1
+            )[1]
+        )
         checked = self.run_bse("report", "verify", path, "--all-transactions")
         self.assertIn("all checks passed", checked)
         self.assertNotIn("SKIP", checked)
@@ -114,15 +140,27 @@ class CliWorkflowTests(unittest.TestCase):
     def test_budget_changes_are_versioned_and_a_dated_report_uses_them(self):
         self.prepare()
         self.load_statement()
-        added = self.run_bse("budget", "income", "add", "--description", "Salary", "--amount", "900")
+        added = self.run_bse(
+            "budget", "income", "add", "--description", "Salary", "--amount", "900"
+        )
         self.assertIn("budget version: V", added)
         self.run_bse("budget", "item", "change", "1", "--amount", "500")
         listed = self.run_bse("budget", "version", "list")
         version = listed.strip().splitlines()[-1].split()[0]
         self.assertIn("500.00", self.run_bse("budget", "version", "show", version))
-        output = self.run_bse("report", "generate", "--template", self.manual, "--from", "2026-01-01",
-                              "--to", "2099-12-31")
-        path = next(x for x in output.splitlines() if x.startswith("report generated: ")).split(": ", 1)[1]
+        output = self.run_bse(
+            "report",
+            "generate",
+            "--template",
+            self.manual,
+            "--from",
+            "2026-01-01",
+            "--to",
+            "2099-12-31",
+        )
+        path = next(x for x in output.splitlines() if x.startswith("report generated: ")).split(
+            ": ", 1
+        )[1]
         self.assertIn("Budget History", openpyxl.load_workbook(path).sheetnames)
 
     # A statement filed in its bank's folder is loaded as that bank's, without a prompt or --bank.
@@ -178,7 +216,10 @@ class CliWorkflowTests(unittest.TestCase):
 
         self.run_bse("bank", "enrol", "statement.xlsx")
         self.assertIn("status=DRY_RUN", self.run_bse("extract", "statement.xlsx", "--dry-run"))
-        self.assertIn("no bank transactions", self.run_bse("report", "generate", "--template", self.manual, expect=3))
+        self.assertIn(
+            "no bank transactions",
+            self.run_bse("report", "generate", "--template", self.manual, expect=3),
+        )
 
         self.assertIn("status=COMPLETED", self.run_bse("extract", "statement.xlsx"))
         self.assertIn("status=DUPLICATE", self.run_bse("extract", "statement.xlsx"))
@@ -189,7 +230,10 @@ class CliWorkflowTests(unittest.TestCase):
         backup_path = Path(backup_out.split("database backup: ", 1)[1].strip())
         self.assertTrue(backup_path.is_file())
 
-        self.assertIn("source set on 0 transactions", self.run_bse("db", "backfill-source", "--bank", "My Bank"))
+        self.assertIn(
+            "source set on 0 transactions",
+            self.run_bse("db", "backfill-source", "--bank", "My Bank"),
+        )
 
     # Verifies budget item/income CRUD, mapping exclude, category rename/move and sequential report placement CLI workflows.
     def test_budget_crud_exclude_category_tree_and_report_place(self):
@@ -197,24 +241,49 @@ class CliWorkflowTests(unittest.TestCase):
         self.load_statement()
         self.assertIn("Utility", self.run_bse("budget", "categories", "list"))
 
-        self.assertIn("budget item added", self.run_bse(
-            "budget", "item", "add", "--description", "Water", "--major", "Utility",
-            "--minor", "Power", "--frequency", "Monthly", "--amount", "25.50"))
+        self.assertIn(
+            "budget item added",
+            self.run_bse(
+                "budget",
+                "item",
+                "add",
+                "--description",
+                "Water",
+                "--major",
+                "Utility",
+                "--minor",
+                "Power",
+                "--frequency",
+                "Monthly",
+                "--amount",
+                "25.50",
+            ),
+        )
         items_out = self.run_bse("budget", "item", "list")
         self.assertIn("Water", items_out)
         water_id = next(line.split("\t")[0] for line in items_out.splitlines() if "Water" in line)
-        self.assertIn("budget item changed", self.run_bse("budget", "item", "change", water_id, "--amount", "30"))
+        self.assertIn(
+            "budget item changed",
+            self.run_bse("budget", "item", "change", water_id, "--amount", "30"),
+        )
         self.assertIn("budget item deleted", self.run_bse("budget", "item", "delete", water_id))
 
-        self.assertIn("budget income added", self.run_bse(
-            "budget", "income", "add", "--description", "Bonus", "--amount", "100"))
+        self.assertIn(
+            "budget income added",
+            self.run_bse("budget", "income", "add", "--description", "Bonus", "--amount", "100"),
+        )
         income_out = self.run_bse("budget", "income", "list")
         self.assertIn("Bonus", income_out)
         bonus_id = next(line.split("\t")[0] for line in income_out.splitlines() if "Bonus" in line)
-        self.assertIn("budget income changed", self.run_bse("budget", "income", "change", bonus_id, "--description", "Award"))
+        self.assertIn(
+            "budget income changed",
+            self.run_bse("budget", "income", "change", bonus_id, "--description", "Award"),
+        )
         self.assertIn("budget income deleted", self.run_bse("budget", "income", "delete", bonus_id))
 
-        self.assertIn("excluded from the shared total", self.run_bse("mapping", "exclude", "Utility"))
+        self.assertIn(
+            "excluded from the shared total", self.run_bse("mapping", "exclude", "Utility")
+        )
         self.run_bse("category", "add", "Leisure")
         self.run_bse("category", "rename", "Leisure", "--to", "Hobbies")
         self.run_bse("category", "move", "Hobbies", "--parent", "Health")

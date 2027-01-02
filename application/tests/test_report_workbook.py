@@ -31,10 +31,12 @@ class ReportWorkbookTests(unittest.TestCase):
                 "INSERT INTO budget_item (description,major_category,minor_category,payment_frequency,"
                 "amount_per_frequency_minor,currency_code) VALUES ('Shop','Grocery','Food','Monthly',20000,'EUR');"
                 "INSERT INTO category_sharing (category_key, multiplier) VALUES ('grocery', 2);"
-                "INSERT INTO vendor_rule (line_no, pattern, category) VALUES (0, 'CONTINENTE', 'Grocery');")
+                "INSERT INTO vendor_rule (line_no, pattern, category) VALUES (0, 'CONTINENTE', 'Grocery');"
+            )
             connection.execute(
                 "INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
-                "amount_minor,ledger_balance_minor,row_fingerprint) VALUES ('s',1,'2026-12-01','2026-12-01','COMPRA CONTINENTE',-1234,0,'f')")
+                "amount_minor,ledger_balance_minor,row_fingerprint) VALUES ('s',1,'2026-12-01','2026-12-01','COMPRA CONTINENTE',-1234,0,'f')"
+            )
             connection.commit()
             connection.close()
 

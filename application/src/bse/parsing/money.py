@@ -1,4 +1,5 @@
 """M4: strict, locale-driven money parsing into integer minor units (ADR-06, FR-09, FR-11)."""
+
 from __future__ import annotations
 
 import re
@@ -15,9 +16,14 @@ def _pattern(locale: LocaleRules):
     if key not in _PLAIN_CACHE:
         dec = re.escape(locale.decimal_separator)
         sep = "[" + "".join(re.escape(s) for s in locale.thousands_separators) + "]"
-        grouped = (rf"\d{{1,2}}(?:{sep}\d{{2}})*{sep}\d{{3}}" if locale.digit_grouping == "indian"
-                   else rf"\d{{1,3}}(?:{sep}\d{{3}})+")
-        _PLAIN_CACHE[key] = re.compile(rf"^(?P<int>\d+|{grouped})(?:{dec}(?P<frac>\d+))?$", re.ASCII)
+        grouped = (
+            rf"\d{{1,2}}(?:{sep}\d{{2}})*{sep}\d{{3}}"
+            if locale.digit_grouping == "indian"
+            else rf"\d{{1,3}}(?:{sep}\d{{3}})+"
+        )
+        _PLAIN_CACHE[key] = re.compile(
+            rf"^(?P<int>\d+|{grouped})(?:{dec}(?P<frac>\d+))?$", re.ASCII
+        )
     return _PLAIN_CACHE[key]
 
 
@@ -28,9 +34,23 @@ def _to_minor(d: Decimal, exponent: int) -> int:
     return int(scaled)
 
 
-def parse_money(value, exponent: int, locale: LocaleRules, *, optional: bool = False,
-                field: str = "amount", row: int | None = None):
+def _strip_sign(text: str, styles: tuple) -> tuple[str, bool]:
+    if "parentheses" in styles and text.startswith("(") and text.endswith(")"):
+        return text[1:-1].strip(), True
+    if "leading_minus" in styles and text.startswith("-"):
+        return text[1:].strip(), True
+    if "trailing_minus" in styles and text.endswith("-"):
+        return text[:-1].strip(), True
+    if text.startswith("+"):
+        return text[1:].strip(), False
+    return text, False
+
+
+def parse_money(value, exponent: int, locale: LocaleRules, **options):
     """Return integer minor units. Never raises with the offending value in the message."""
+    optional = options.get("optional", False)
+    field = options.get("field", "amount")
+    row = options.get("row")
     where = f"{field}" + (f" row {row}" if row else "")
     if value is None or (isinstance(value, str) and not value.strip()):
         if optional:
@@ -44,22 +64,15 @@ def parse_money(value, exponent: int, locale: LocaleRules, *, optional: bool = F
         return _to_minor(value, exponent)
     if isinstance(value, float):
         try:
-            return _to_minor(Decimal(repr(value)), exponent)  # W-PARSE-NUMERIC-CELL counted by caller
+            return _to_minor(
+                Decimal(repr(value)), exponent
+            )  # W-PARSE-NUMERIC-CELL counted by caller
         except BseError as e:
             raise BseError(e.code, where) from None
     if not isinstance(value, str):
         raise BseError("E-PARSE-MONEY", f"{where} has an unexpected type")
 
-    text, negative = value.strip(), False
-    styles = locale.negative_styles
-    if "parentheses" in styles and text.startswith("(") and text.endswith(")"):
-        negative, text = True, text[1:-1].strip()
-    elif "leading_minus" in styles and text.startswith("-"):
-        negative, text = True, text[1:].strip()
-    elif "trailing_minus" in styles and text.endswith("-"):
-        negative, text = True, text[:-1].strip()
-    elif text.startswith("+"):
-        text = text[1:].strip()
+    text, negative = _strip_sign(value.strip(), locale.negative_styles)
     m = _pattern(locale).match(text)
     if not m:
         raise BseError("E-PARSE-MONEY", f"{where} does not match the locale number format")

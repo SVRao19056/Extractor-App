@@ -4,15 +4,16 @@ Provides a file-backed SQLite implementation of `Repository` with owner-only
 directory/file permissions (0700/0600), explicit transaction control, foreign-key
 enforcement, and deterministic connection lifecycle management.
 """
+
 from __future__ import annotations
 
+import contextlib
 import os
 import sqlite3
 from pathlib import Path
 
 from ..errors import BseError
 from .base import Repository, validate_sql_identifier, validate_sql_identifiers
-import contextlib
 
 
 class SqliteRepository(Repository):
