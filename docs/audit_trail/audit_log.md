@@ -236,6 +236,8 @@ No PII or raw statement values are recorded here.
 
 | 219 | 2027-01-01 | Copilot | File created / File changed | Fixed all 42 Ruff diagnostics in application/tests/test_units.py, split the large CLI test into three focused tests, moved inline imports to the top level, removed duplicate imports and the unused context assignment, and resolved the repository-wide Ruff diagnostics reported by the strict devtool check. Added docs/prompts/77_audit_and_prompt_documentation.md and updated docs/prompts/README.md. Verified with `python -X tracemalloc -W error scripts/devtool.py check`: 292 tests passed, 2 skipped. | P-077 |
 
+| 220 | 2027-01-02 | Copilot | File created / File changed | Added the IdentityProviderPort 1.0 capability contract, AegisOktaAdapter compatibility export, and deterministic fail-closed OfflineLocalAdapter. Added focused lifecycle tests and verified the identity suite with 96.15% branch coverage. | P-078 |
+
 ## Conventions
 - Event types: Prompt received, Verification, File created, File changed, Decision, Finding, Open decision, Run.
 - Every row references the prompt ID that triggered it.
