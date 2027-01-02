@@ -4,6 +4,7 @@ Provides a file-backed SQLite implementation of `Repository` with owner-only
 directory/file permissions (0700/0600), explicit transaction control, foreign-key
 enforcement, and deterministic connection lifecycle management.
 """
+
 from __future__ import annotations
 
 import contextlib

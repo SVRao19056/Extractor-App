@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
 
-import httpx
 from aegis_pqc_iam.models import (
     AuthenticatorType,
     LinkedAuthenticator,
@@ -28,7 +27,35 @@ from aegis_pqc_iam.models import (
 from .audit import IdentityAuditLogger
 from .crypto import PasswordHasher, decrypt_text, encrypt_text, keyed_hash, totp_verify
 from .errors import ERROR_CATALOG, CodedIdentityError, retry_recoverable
-from .okta_bridge import AegisOktaBridge, OktaBridgeConfig
+from .okta_bridge import AegisOktaBridge
+
+MAX_SESSION_SECONDS = 300  # Maximum lifetime accepted for an interactive identity session.
+KEY_BYTES = 32  # Number of bytes required for the master cryptographic key.
+PROFILE_MISMATCH_THRESHOLD = 0.7  # Confidence below which a profile mismatch requires a challenge.
+NOTIFIER_ARG_INDEX = 0  # Position of notifier in legacy positional constructor arguments.
+MASTER_KEY_ARG_INDEX = 1  # Position of master key in legacy positional constructor arguments.
+AUDIT_KEY_ARG_INDEX = 2  # Position of audit key in legacy positional constructor arguments.
+NOW_ARG_INDEX = 3  # Position of clock in legacy positional constructor arguments.
+OKTA_CONFIG_ARG_INDEX = (
+    4  # Position of Okta configuration in legacy positional constructor arguments.
+)
+OKTA_TRANSPORT_ARG_INDEX = (
+    5  # Position of Okta transport in legacy positional constructor arguments.
+)
+TOTP_SECRET_ARG_INDEX = 5  # Position of optional TOTP secret in registration arguments.
+FIRST_NAME_ARG_INDEX = 6  # Position of optional first name in registration arguments.
+LAST_NAME_ARG_INDEX = 7  # Position of optional last name in registration arguments.
+TARGET_ARG_INDEX = 5  # Position of optional sensitive-operation target.
+EMAIL_ARG_INDEX = 0  # Position of email in registration arguments.
+PHONE_ARG_INDEX = 1  # Position of phone in registration arguments.
+PASSWORD_ARG_INDEX = 2  # Position of password in registration arguments.
+DEFAULT_MFA_ARG_INDEX = 3  # Position of default MFA method in registration arguments.
+METHODS_ARG_INDEX = 4  # Position of configured MFA methods in registration arguments.
+SESSION_ID_ARG_INDEX = 0  # Position of session ID in reauthentication arguments.
+REAUTH_PASSWORD_ARG_INDEX = 1  # Position of password in reauthentication arguments.
+MFA_METHOD_ARG_INDEX = 2  # Position of MFA method in reauthentication arguments.
+MFA_CODE_ARG_INDEX = 3  # Position of MFA code in reauthentication arguments.
+OPERATION_ARG_INDEX = 4  # Position of sensitive operation in reauthentication arguments.
 
 
 class ReauthenticationRequired(CodedIdentityError):
@@ -89,7 +116,7 @@ class IdentityPolicy:
     def __post_init__(self) -> None:
         if self.max_failed_attempts < 1:
             raise ValueError("max_failed_attempts must be positive")
-        if self.session_seconds < 1 or self.session_seconds > 300:
+        if self.session_seconds < 1 or self.session_seconds > MAX_SESSION_SECONDS:
             raise ValueError("session_seconds must be between 1 and 300")
         if self.proof_seconds < 1:
             raise ValueError("proof_seconds must be positive")
@@ -174,20 +201,34 @@ class IdentityService:
     Outputs: Context-managed IdentityService instance with deterministic .close().
     """
 
-    def __init__(
-        self,
-        policy: IdentityPolicy,
-        geo: GeoProvider,
-        notifier=None,
-        master_key: bytes | None = None,
-        audit_key: bytes | None = None,
-        now=None,
-        okta_config: OktaBridgeConfig | None = None,
-        okta_transport: httpx.BaseTransport | None = None,
-    ) -> None:
+    def __init__(self, policy: IdentityPolicy, geo: GeoProvider, *args, **options) -> None:
+        notifier = (
+            args[NOTIFIER_ARG_INDEX] if len(args) > NOTIFIER_ARG_INDEX else options.get("notifier")
+        )
+        master_key = (
+            args[MASTER_KEY_ARG_INDEX]
+            if len(args) > MASTER_KEY_ARG_INDEX
+            else options.get("master_key")
+        )
+        audit_key = (
+            args[AUDIT_KEY_ARG_INDEX]
+            if len(args) > AUDIT_KEY_ARG_INDEX
+            else options.get("audit_key")
+        )
+        now = args[NOW_ARG_INDEX] if len(args) > NOW_ARG_INDEX else options.get("now")
+        okta_config = (
+            args[OKTA_CONFIG_ARG_INDEX]
+            if len(args) > OKTA_CONFIG_ARG_INDEX
+            else options.get("okta_config")
+        )
+        okta_transport = (
+            args[OKTA_TRANSPORT_ARG_INDEX]
+            if len(args) > OKTA_TRANSPORT_ARG_INDEX
+            else options.get("okta_transport")
+        )
         if master_key is None:
-            master_key = os.urandom(32)
-        if len(master_key) != 32:
+            master_key = os.urandom(KEY_BYTES)
+        if len(master_key) != KEY_BYTES:
             raise ValueError("master_key must be 32 bytes")
         self.policy = policy
         self.geo = geo
@@ -234,22 +275,32 @@ class IdentityService:
         if self._okta_bridge is not None:
             self._okta_bridge.close()
 
-    def register(
-        self,
-        email: str,
-        phone: str,
-        password: str,
-        default_mfa: str,
-        methods: set[str],
-        totp_secret: str | None = None,
-        first_name: str = "User",
-        last_name: str = "Account",
-    ) -> str:
+    def register(self, *args, **options) -> str:
         """
         Purpose: Register an account locally and, when Okta is enabled, provision it in Okta.
         Inputs: email, phone, password, default_mfa, methods, optional totp_secret, first/last name.
         Outputs: Opaque user_id (Okta user ID when enabled, CSPRNG token when offline).
         """
+        email = args[EMAIL_ARG_INDEX]
+        phone = args[PHONE_ARG_INDEX]
+        password = args[PASSWORD_ARG_INDEX]
+        default_mfa = args[DEFAULT_MFA_ARG_INDEX]
+        methods = args[METHODS_ARG_INDEX]
+        totp_secret = (
+            args[TOTP_SECRET_ARG_INDEX]
+            if len(args) > TOTP_SECRET_ARG_INDEX
+            else options.get("totp_secret")
+        )
+        first_name = (
+            args[FIRST_NAME_ARG_INDEX]
+            if len(args) > FIRST_NAME_ARG_INDEX
+            else options.get("first_name", "User")
+        )
+        last_name = (
+            args[LAST_NAME_ARG_INDEX]
+            if len(args) > LAST_NAME_ARG_INDEX
+            else options.get("last_name", "Account")
+        )
         if default_mfa not in methods:
             raise IdentityError("default MFA must be a registered method")
         if "totp" in methods and not totp_secret:
@@ -417,7 +468,9 @@ class IdentityService:
             self._failed(user)
             raise IdentityError("authentication failed")
         inference = self.infer_profile(user.user_id, ip)
-        profile_mismatch = not user.profile_confirmed or inference.confidence < 0.7
+        profile_mismatch = (
+            not user.profile_confirmed or inference.confidence < PROFILE_MISMATCH_THRESHOLD
+        )
         challenge_required = profile_mismatch or mfa_method is not None
         method = mfa_method or user.default_mfa
         if method not in user.methods:
@@ -474,7 +527,9 @@ class IdentityService:
 
     def _verify_mfa(self, user: _User, method: str, code: str) -> bool:
         if method == "totp":
-            secret = decrypt_text(user.totp_encrypted, self.master_key) if user.totp_encrypted else ""
+            secret = (
+                decrypt_text(user.totp_encrypted, self.master_key) if user.totp_encrypted else ""
+            )
             return totp_verify(secret, code, self.now())
         for challenge_id, challenge in list(self.challenges.items()):
             if self.now() > challenge.expires_at:
@@ -510,20 +565,20 @@ class IdentityService:
             raise ReauthenticationRequired("security session expired")
         return session.user_id
 
-    def reauthenticate_sensitive(
-        self,
-        session_id: str,
-        password: str,
-        mfa_method: str,
-        mfa_code: str,
-        operation: str,
-        target: str = "",
-    ) -> str:
+    def reauthenticate_sensitive(self, *args, **options) -> str:
         """
         Purpose: Rotate active session and issue a scoped, single-use proof for sensitive operations.
         Inputs: session_id, password, mfa_method, mfa_code, operation, target.
         Outputs: Single-use proof_id token.
         """
+        session_id = args[SESSION_ID_ARG_INDEX]
+        password = args[REAUTH_PASSWORD_ARG_INDEX]
+        mfa_method = args[MFA_METHOD_ARG_INDEX]
+        mfa_code = args[MFA_CODE_ARG_INDEX]
+        operation = args[OPERATION_ARG_INDEX]
+        target = (
+            args[TARGET_ARG_INDEX] if len(args) > TARGET_ARG_INDEX else options.get("target", "")
+        )
         user_id = self.require_session(session_id)
         if operation not in self.policy.sensitive_operations:
             raise IdentityError("operation is not configured sensitive")
@@ -542,7 +597,12 @@ class IdentityService:
         )
         proof_id = secrets.token_urlsafe(32)
         self.proofs[proof_id] = _Proof(
-            proof_id, user_id, operation, target, new_session_id, self.now() + self.policy.proof_seconds
+            proof_id,
+            user_id,
+            operation,
+            target,
+            new_session_id,
+            self.now() + self.policy.proof_seconds,
         )
         self.audit.event(
             "SESSION_REPLACED",

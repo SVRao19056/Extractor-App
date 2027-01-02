@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import openpyxl
+from helpers import Env
 
 from bse import report_workbook
 from bse.errors import BseError
@@ -17,11 +18,28 @@ def report(path, *, grocery_total=15.0):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Period"
-    for column, value in enumerate(["DATA MOV.", None, None, None, "Category", "Amount", None, None,
-                                    "Positive", None, "Grocery"], start=1):
+    for column, value in enumerate(
+        [
+            "DATA MOV.",
+            None,
+            None,
+            None,
+            "Category",
+            "Amount",
+            None,
+            None,
+            "Positive",
+            None,
+            "Grocery",
+        ],
+        start=1,
+    ):
         ws.cell(8, column, value)
-    rows = [(date(2026, 1, 2), "Food", -10, 10, 10), (date(2026, 1, 3), "Cash", -5, 5, "-"),
-            (date(2026, 1, 4), "Income", 90, 0, "-")]
+    rows = [
+        (date(2026, 1, 2), "Food", -10, 10, 10),
+        (date(2026, 1, 3), "Cash", -5, 5, "-"),
+        (date(2026, 1, 4), "Income", 90, 0, "-"),
+    ]
     for number, (day, category, amount, positive, column) in enumerate(rows, start=9):
         for index, value in ((1, day), (5, category), (6, amount), (9, positive), (11, column)):
             ws.cell(number, index, value)
@@ -62,15 +80,21 @@ class ReportCheckTests(unittest.TestCase):
 
     # Verifies tampering with each key total or column cell triggers the corresponding named check failure.
     def test_each_wrong_figure_is_named(self):
-        for sheet, cell, expected in (("Period", "I9", "positive amount"), ("Period", "K12", "Totals row"),
-                                      ("Period", "G4", "row 4"), ("Period", "F17", "Spend not"),
-                                      ("Income Deposited", "D3", "Income Deposited total"),
-                                      ("Rolling Income Expenditure", "B6", "month rows")):
+        for sheet, cell, expected in (
+            ("Period", "I9", "positive amount"),
+            ("Period", "K12", "Totals row"),
+            ("Period", "G4", "row 4"),
+            ("Period", "F17", "Spend not"),
+            ("Income Deposited", "D3", "Income Deposited total"),
+            ("Rolling Income Expenditure", "B6", "month rows"),
+        ):
             report(self.path)
             wb = openpyxl.load_workbook(self.path)
             wb[sheet][cell] = 999
             wb.save(self.path)
-            self.assertTrue(any(expected in name for name in self.failed(all_transactions=True)), cell)
+            self.assertTrue(
+                any(expected in name for name in self.failed(all_transactions=True)), cell
+            )
 
     # Verifies partial reports skip (None) the full-history transaction reconciliation check.
     def test_partial_report_skips_the_whole_history_check(self):
@@ -135,7 +159,6 @@ class VerifiedReportTests(unittest.TestCase):
     """The application must not report success for a report that does not reconcile."""
 
     def setUp(self):
-        from helpers import Env
         self.env = Env()
         self.addCleanup(self.env.cleanup)
         self.env.migrate()
@@ -151,14 +174,18 @@ class VerifiedReportTests(unittest.TestCase):
         wb.save(self.template)
 
     def generate(self):
-        return report_workbook.create_verified_report(self.env.db, self.template, self.env.tmp / "out.xlsx")
+        return report_workbook.create_verified_report(
+            self.env.db, self.template, self.env.tmp / "out.xlsx"
+        )
 
     # Verifies create_verified_report keeps the target filename when all verification checks pass.
     def test_good_report_is_verified_and_keeps_its_name(self):
         path, results = self.generate()
         self.assertEqual("out.xlsx", path.name)
         self.assertEqual([], [name for name, passed, _ in results if passed is False])
-        self.assertIn("Every database transaction for the period is listed", [r[0] for r in results])
+        self.assertIn(
+            "Every database transaction for the period is listed", [r[0] for r in results]
+        )
 
     # Verifies create_verified_report renames a failing report to *-FAILED.xlsx and removes the unverified file.
     def test_wrong_report_is_set_aside(self):
@@ -180,7 +207,8 @@ class VerifiedReportTests(unittest.TestCase):
     # Verifies an explicit empty date range still passes automatic report verification.
     def test_entered_range_without_transactions_is_still_verified(self):
         path, results = report_workbook.create_verified_report(
-            self.env.db, self.template, self.env.tmp / "none.xlsx", "2000-01-01", "2000-01-31")
+            self.env.db, self.template, self.env.tmp / "none.xlsx", "2000-01-01", "2000-01-31"
+        )
         self.assertEqual("none.xlsx", path.name)
         self.assertEqual([], [name for name, passed, _ in results if passed is False])
 

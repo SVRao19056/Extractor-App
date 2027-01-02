@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Label a release (<environment>-<YYYYMMDD>-<NN> branch) and collate its report. See docs/releases/README.md."""
+
 from __future__ import annotations
 
 import argparse
@@ -10,9 +11,11 @@ from datetime import date
 from pathlib import Path
 
 ENVIRONMENTS = ("dev", "test", "staging", "prod")
-RECORDS = (("New features", "docs/features/README.md"),
-           ("Enhancements", "docs/enhancements/README.md"),
-           ("Defects fixed", "docs/defects/README.md"))
+RECORDS = (
+    ("New features", "docs/features/README.md"),
+    ("Enhancements", "docs/enhancements/README.md"),
+    ("Defects fixed", "docs/defects/README.md"),
+)
 ROW = re.compile(r"^\| ((?:FEAT|ENH|DEF)-\d{3,}) \|(.*)\|\s*$")
 COLUMNS = ("id", "date", "summary", "by", "done_by", "status", "ref")
 
@@ -41,8 +44,14 @@ def parse(text: str) -> list[dict]:
         if not match:
             continue
         cells = [match.group(1), *(c.strip() for c in match.group(2).split("|"))]
-        if len(cells) != len(COLUMNS) or cells[5] not in ("Merged", "Not merged", "Open"):
-            raise ReleaseError(f"{cells[0]}: expected {len(COLUMNS)} columns and a status Merged, Not merged or Open")
+        if len(cells) != len(COLUMNS) or cells[5] not in (
+            "Merged",
+            "Not merged",
+            "Open",
+        ):
+            raise ReleaseError(
+                f"{cells[0]}: expected {len(COLUMNS)} columns and a status Merged, Not merged or Open"
+            )
         items.append(dict(zip(COLUMNS, cells, strict=False)))
     return items
 
@@ -68,7 +77,13 @@ def releases(root: Path, environment: str) -> list[tuple[str, int, str]]:
     """(date, increment, ref) of this environment's release branches, local and remote, oldest first."""
     pattern = re.compile(rf"^(?:origin/)?{environment}-(\d{{8}})-(\d{{2,}})$")
     found = {}
-    for ref in git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin").split():
+    for ref in git(
+        root,
+        "for-each-ref",
+        "--format=%(refname:short)",
+        "refs/heads",
+        "refs/remotes/origin",
+    ).split():
         match = pattern.match(ref)
         if match:
             found[(match.group(1), int(match.group(2)))] = ref
@@ -84,25 +99,52 @@ def build(root: Path, environment: str, source: str, today: date) -> tuple[str, 
     now = records_at(root, source)
     previous = earlier[-1][2] if earlier else None
     before = records_at(root, previous, missing_ok=True) if previous else {}
-    shipped = {i["id"] for items in before.values() for i in items if i["status"] == "Merged"}
+    shipped = {
+        i["id"] for items in before.values() for i in items if i["status"] == "Merged"
+    }
     commit = git(root, "rev-parse", "--short", f"{source}^{{commit}}").strip()
-    lines = [f"# Release {label}", "", f"Commit `{commit}`. Changes since " +
-             (f"`{previous.removeprefix('origin/')}`." if previous else f"the start (first {environment} release)."), ""]
+    lines = [
+        f"# Release {label}",
+        "",
+        f"Commit `{commit}`. Changes since "
+        + (
+            f"`{previous.removeprefix('origin/')}`."
+            if previous
+            else f"the start (first {environment} release)."
+        ),
+        "",
+    ]
 
     def section(title, items):
         lines.extend([f"## {title}", ""])
         if not items:
             lines.extend(["None.", ""])
             return
-        lines.extend(["| ID | Date | Summary | Proposed or reported by | Implemented or fixed by | Ref |",
-                      "|---|---|---|---|---|---|"])
-        lines.extend(f"| {i['id']} | {i['date']} | {i['summary']} | {i['by']} | {i['done_by']} | {i['ref']} |"
-                     for i in items)
+        lines.extend(
+            [
+                "| ID | Date | Summary | Proposed or reported by | Implemented or fixed by | Ref |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        lines.extend(
+            f"| {i['id']} | {i['date']} | {i['summary']} | {i['by']} | {i['done_by']} | {i['ref']} |"
+            for i in items
+        )
         lines.append("")
 
     for title, _ in RECORDS:
-        section(title, [i for i in now[title] if i["status"] == "Merged" and i["id"] not in shipped])
-    section("Known open defects", [i for items in now.values() for i in items if i["status"] == "Open"])
+        section(
+            title,
+            [
+                i
+                for i in now[title]
+                if i["status"] == "Merged" and i["id"] not in shipped
+            ],
+        )
+    section(
+        "Known open defects",
+        [i for items in now.values() for i in items if i["status"] == "Open"],
+    )
     return label, "\n".join(lines)
 
 
@@ -129,13 +171,17 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("report", "create"))
     parser.add_argument("environment", choices=ENVIRONMENTS)
-    parser.add_argument("--source", default="origin/main", help="what to release (default: origin/main)")
+    parser.add_argument(
+        "--source", default="origin/main", help="what to release (default: origin/main)"
+    )
     parser.add_argument("--push", action="store_true")
     args = parser.parse_args(argv)
     root = root or Path(__file__).resolve().parents[1]
     try:
         if git(root, "remote").strip():
-            git(root, "fetch", "--quiet", "origin")  # so that labels and history are current
+            git(
+                root, "fetch", "--quiet", "origin"
+            )  # so that labels and history are current
         source = args.source
         try:
             git(root, "rev-parse", "--verify", "--quiet", f"{source}^{{commit}}")
@@ -145,7 +191,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             print(build(root, args.environment, source, date.today())[1])
         else:
             label = create(root, args.environment, source, date.today(), args.push)
-            print(f"release created: {label}" + (" and pushed" if args.push else " (not pushed)"))
+            print(
+                f"release created: {label}"
+                + (" and pushed" if args.push else " (not pushed)")
+            )
         return 0
     except ReleaseError as error:
         print(f"release failed: {error}", file=sys.stderr)

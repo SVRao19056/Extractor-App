@@ -8,6 +8,7 @@ python scripts/bse_local.py memray            profile unit tests with Memray (Li
 python scripts/bse_local.py <bse arguments>   run bse with the keys from dev.env loaded
 """
 
+import importlib
 import os
 import subprocess
 import sys
@@ -15,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "application" / "src"
+sys.path.insert(0, str(SRC))
+bse_main = importlib.import_module("bse.cli").main
 
 
 def read_env_file(path: Path) -> dict:
@@ -116,9 +119,6 @@ def main(argv: list[str]) -> int:
     if key_file.is_file():
         for name, value in read_env_file(key_file).items():
             os.environ.setdefault(name, value)
-    sys.path.insert(0, str(SRC))
-    from bse.cli import main as bse_main
-
     return bse_main(argv)
 
 

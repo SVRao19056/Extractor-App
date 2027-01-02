@@ -1,4 +1,5 @@
 """M5: HMAC-SHA-256 pseudonymisation with a secret key and domain separation (ADR-02, SEC-01..03)."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,6 +8,7 @@ import re
 import unicodedata
 
 _SEP = b"\x1f"
+MIN_KEY_BYTES = 32  # Minimum key length required by the keyed-hash policy.
 
 
 def normalise(domain: str, value: str) -> str:
@@ -18,7 +20,7 @@ def normalise(domain: str, value: str) -> str:
 
 class PiiHasher:
     def __init__(self, key: bytes, key_id: str, token_hex_len: int = 12):
-        if len(key) < 32:
+        if len(key) < MIN_KEY_BYTES:
             raise ValueError("key too short")
         self._key = key
         self.key_id = key_id
@@ -37,7 +39,7 @@ class PiiHasher:
 
     def token(self, category: str, value: str) -> str:
         digest = self.hash_field(f"pii_token:{category}", value)
-        return f"[PII:{category}:{digest[:self._n]}]"
+        return f"[PII:{category}:{digest[: self._n]}]"
 
     def fingerprint(self, parts) -> str:
         msg = b"row_fingerprint" + _SEP + _SEP.join(str(p).encode("utf-8") for p in parts)

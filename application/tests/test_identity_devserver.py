@@ -6,6 +6,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
 
+from bse.identity.crypto import decrypt_text
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import bse.identity_devserver as devserver
@@ -70,7 +72,6 @@ class IdentityDevelopmentServerTests(unittest.TestCase):
         secret = devserver.SERVICE.users[self.server.current_user].totp_encrypted
         self.assertIsNotNone(secret)
         plaintext = devserver.SERVICE.master_key
-        from bse.identity.crypto import decrypt_text
 
         totp_secret = decrypt_text(secret, plaintext)
         code = devserver.totp_code(totp_secret)

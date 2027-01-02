@@ -1,4 +1,5 @@
 """Update spreadsheets dropped in the inbox: check, apply, then file as processed, errors or quarantine."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -43,6 +44,7 @@ def handle(settings, path: Path, kind: str, root: Path, *, environ=None) -> str:
     quarantine: the file is not safe to open. errors: it can be read but cannot be applied.
     A failed database backup raises and leaves the file where it is.
     """
+
     def done(state: str, detail: str) -> str:
         _file_away(path, root, state, f"status={state} {detail}")
         print(f"status={state.upper()} file={path.name} {detail}")

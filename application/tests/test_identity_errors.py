@@ -1,4 +1,5 @@
 """Regression tests for bse.identity.errors (SEC-MED-02)."""
+
 from __future__ import annotations
 
 import inspect
@@ -6,6 +7,8 @@ import unittest
 
 from bse.identity import CodedIdentityError, RetryPolicy, retry_recoverable
 from bse.identity import errors as identity_errors
+
+TRANSIENT_FAILURE_COUNT = 3  # Number of failures used to prove retry recovery.
 
 
 class IdentityErrorsTests(unittest.TestCase):
@@ -21,7 +24,7 @@ class IdentityErrorsTests(unittest.TestCase):
         def flaky() -> str:
             nonlocal attempts
             attempts += 1
-            if attempts < 3:
+            if attempts < TRANSIENT_FAILURE_COUNT:
                 raise CodedIdentityError("E-MFA-PROVIDER", "transient")
             return "ok"
 

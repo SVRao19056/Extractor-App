@@ -2,7 +2,9 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import openpyxl
 
@@ -69,8 +71,6 @@ class ReaderTests(unittest.TestCase):
 
     # Verifies zip entry/size/corrupt checks, trailing empty row trimming, defusedxml guard and openpyxl/sheet errors.
     def test_zip_and_read_rows_errors_and_trailing_empty_rows(self):
-        import zipfile
-        from unittest.mock import patch
 
         many = self.inbox / "many.xlsx"
         with zipfile.ZipFile(many, "w") as zf:

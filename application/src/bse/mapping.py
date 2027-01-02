@@ -1,6 +1,5 @@
-"""Vendor/category master table, unmatched-item round trip and the budget transaction table.
+"""Vendor/category master table, unmatched-item round trip and the budget transaction table."""
 
-"""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -53,15 +52,19 @@ def _open(path, **kw):
 
 
 def find_period_sheet(wb):
-    return next((ws for ws in wb.worksheets
-                 if str(ws["A8"].value or "").strip().upper() == "DATA MOV."), None)
+    return next(
+        (ws for ws in wb.worksheets if str(ws["A8"].value or "").strip().upper() == "DATA MOV."),
+        None,
+    )
 
 
 def build_scanner(settings, ctx, environ=None) -> PiiScanner:
     """The same redaction rules the statement loader applies to descriptions."""
     keys = load_keys(environ)
     hasher = PiiHasher(keys.hmac_key, keys.hmac_key_id, settings.hashing["token_hex_len"])
-    rules = builtin_rules() + region_rules(ctx.region_pack.rules) + user_rules(settings.user_rules_file)
+    rules = (
+        builtin_rules() + region_rules(ctx.region_pack.rules) + user_rules(settings.user_rules_file)
+    )
     return PiiScanner(rules, hasher, settings.pii["action"], settings.pii["seed_min_part_len"])
 
 
@@ -85,21 +88,32 @@ def seed_from_workbook(repo, path, scanner=None) -> dict:
     ph = repo.ph
     master, ignore = [], []
     for row in wb["Conversion Ranges"].iter_rows(min_row=2, max_col=7, values_only=True):
-        row = tuple(row) + (None,) * (7 - len(row))
-        name, vendor, category, fb_vendor, fb_category, _, skip = row
+        normalized_row = tuple(row) + (None,) * (7 - len(row))
+        name, vendor, category, fb_vendor, fb_category, _, skip = normalized_row
         if _clean(skip):
             ignore.append(str(skip).strip())
         if _clean(name):
-            master.append((str(name), _clean(vendor) or _clean(fb_vendor),
-                           _clean(category) or _clean(fb_category)))
+            master.append(
+                (
+                    str(name),
+                    _clean(vendor) or _clean(fb_vendor),
+                    _clean(category) or _clean(fb_category),
+                )
+            )
 
-    has_ignore_list = any(match_key(value) == "ignore list"
-                          for row in wb["Conversion Ranges"].iter_rows(max_row=2, values_only=True) for value in row)
+    has_ignore_list = any(
+        match_key(value) == "ignore list"
+        for row in wb["Conversion Ranges"].iter_rows(max_row=2, values_only=True)
+        for value in row
+    )
     rules = []
     for ws in wb.worksheets:
         if match_key(ws["A1"].value) == "keyword / pattern":
-            rules = [(str(r[0]), _clean(r[1]), _clean(r[2]))
-                     for r in ws.iter_rows(min_row=2, max_col=3, values_only=True) if _clean(r[0])]
+            rules = [
+                (str(r[0]), _clean(r[1]), _clean(r[2]))
+                for r in ws.iter_rows(min_row=2, max_col=3, values_only=True)
+                if _clean(r[0])
+            ]
 
     adjustments, dates = [], []
     period = find_period_sheet(wb)
@@ -123,26 +137,41 @@ def seed_from_workbook(repo, path, scanner=None) -> dict:
             stored = _stored(name, scanner)
             repo._execute(
                 "INSERT INTO vendor_master (sort_order,description,match_key,vendor_name,category) "
-                f"VALUES ({ph},{ph},{ph},{ph},{ph})", (order, stored, match_key(stored), vendor, category))
+                f"VALUES ({ph},{ph},{ph},{ph},{ph})",
+                (order, stored, match_key(stored), vendor, category),
+            )
         for pattern in dict.fromkeys(ignore) if has_ignore_list else ():
             repo._execute(f"INSERT INTO vendor_ignore (pattern) VALUES ({ph})", (pattern,))
         repo._execute("DELETE FROM vendor_rule")
         for number, row in enumerate(rules):
-            repo._execute("INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) "
-                          f"VALUES ({ph},{ph},{ph},{ph})", (number, *row))
+            repo._execute(
+                "INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) "
+                f"VALUES ({ph},{ph},{ph},{ph})",
+                (number, *row),
+            )
         if adjustments and dates:
             end = max(dates)
             repo._execute(f"DELETE FROM period_adjustment WHERE period_end={ph}", (end,))
             for number, (name, amount) in enumerate(adjustments):
-                repo._execute("INSERT INTO period_adjustment (row_no,period_end,description,amount_minor) "
-                              f"VALUES ({ph},{ph},{ph},{ph})", (number, end, _stored(name, scanner), amount))
+                repo._execute(
+                    "INSERT INTO period_adjustment (row_no,period_end,description,amount_minor) "
+                    f"VALUES ({ph},{ph},{ph},{ph})",
+                    (number, end, _stored(name, scanner), amount),
+                )
+
     _transaction(repo, work)
-    return {"master": len(master), "ignore": len(ignore), "rules": len(rules),
-            "adjustments": len(adjustments)}
+    return {
+        "master": len(master),
+        "ignore": len(ignore),
+        "rules": len(rules),
+        "adjustments": len(adjustments),
+    }
 
 
 def master_rows(repo) -> list[tuple]:
-    return repo._execute("SELECT description,vendor_name,category FROM vendor_master ORDER BY sort_order")
+    return repo._execute(
+        "SELECT description,vendor_name,category FROM vendor_master ORDER BY sort_order"
+    )
 
 
 def ignore_patterns(repo) -> list[str]:
@@ -172,9 +201,14 @@ def _has_bank_map(repo) -> bool:
 
 def set_bank_mapping(repo, source: str, description: str, vendor: str, category: str) -> None:
     ph, key = repo.ph, match_key(description)
-    repo._execute(f"DELETE FROM bank_vendor_map WHERE source={ph} AND match_key={ph}", (source, key))
-    repo._execute("INSERT INTO bank_vendor_map (source,match_key,description,vendor_name,category) "
-                  f"VALUES ({ph},{ph},{ph},{ph},{ph})", (source, key, description, vendor, category))
+    repo._execute(
+        f"DELETE FROM bank_vendor_map WHERE source={ph} AND match_key={ph}", (source, key)
+    )
+    repo._execute(
+        "INSERT INTO bank_vendor_map (source,match_key,description,vendor_name,category) "
+        f"VALUES ({ph},{ph},{ph},{ph},{ph})",
+        (source, key, description, vendor, category),
+    )
 
 
 def _onboarded_sources(repo, key: str) -> list[str]:
@@ -182,8 +216,11 @@ def _onboarded_sources(repo, key: str) -> list[str]:
     if not _has_bank_map(repo):
         return []
     onboarded = {r[0] for r in repo._execute("SELECT DISTINCT source FROM bank_account_profile")}
-    found = {s for d, s in repo._execute("SELECT description,source FROM statement_transaction")
-             if match_key(d) == key}
+    found = {
+        s
+        for d, s in repo._execute("SELECT description,source FROM statement_transaction")
+        if match_key(d) == key
+    }
     return sorted(found) if found and found <= onboarded else []
 
 
@@ -193,8 +230,16 @@ def resolver(repo):
     The transaction's bank mapping comes first, then the first keyword rule contained in the description, then
     the shared master.
     """
-    by_bank = {(s, k): (v, c) for s, k, v, c in repo._execute(
-        "SELECT source,match_key,vendor_name,category FROM bank_vendor_map")} if _has_bank_map(repo) else {}
+    by_bank = (
+        {
+            (s, k): (v, c)
+            for s, k, v, c in repo._execute(
+                "SELECT source,match_key,vendor_name,category FROM bank_vendor_map"
+            )
+        }
+        if _has_bank_map(repo)
+        else {}
+    )
     master = lookup(repo)
     keyword_rules = [(match_key(p), v, c) for p, v, c in rules(repo)]
 
@@ -207,6 +252,7 @@ def resolver(repo):
             if pattern in text:
                 return rule_vendor or vendor, rule_category or category
         return vendor, category
+
     return resolve
 
 
@@ -218,12 +264,16 @@ def set_rule(repo, pattern, vendor, category) -> None:
     ph = repo.ph
     existing = next((p for p, _, _ in rules(repo) if match_key(p) == match_key(pattern)), None)
     if existing is not None:
-        repo._execute(f"UPDATE vendor_rule SET vendor_name={ph},category={ph} WHERE pattern={ph}",
-                      (vendor, category, existing))
+        repo._execute(
+            f"UPDATE vendor_rule SET vendor_name={ph},category={ph} WHERE pattern={ph}",
+            (vendor, category, existing),
+        )
     else:
         order = repo._execute("SELECT COALESCE(MAX(line_no),-1)+1 FROM vendor_rule")[0][0]
-        repo._execute(f"INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) VALUES ({ph},{ph},{ph},{ph})",
-                      (order, pattern, vendor, category))
+        repo._execute(
+            f"INSERT INTO vendor_rule (line_no,pattern,vendor_name,category) VALUES ({ph},{ph},{ph},{ph})",
+            (order, pattern, vendor, category),
+        )
 
 
 def delete_rule(repo, pattern) -> None:
@@ -241,8 +291,10 @@ def unmatched(repo, date_from: str, date_to: str) -> tuple[list[str], list[str]]
     resolve = resolver(repo)
     new, incomplete, seen = [], [], set()
     for description, source in repo._execute(
-            "SELECT description,source FROM statement_transaction "
-            f"WHERE movement_date BETWEEN {ph} AND {ph} ORDER BY movement_date,row_no", (date_from, date_to)):
+        "SELECT description,source FROM statement_transaction "
+        f"WHERE movement_date BETWEEN {ph} AND {ph} ORDER BY movement_date,row_no",
+        (date_from, date_to),
+    ):
         key = match_key(description)
         vendor, category = resolve(description, source)
         if key in seen or any(p in key for p in skip) or (vendor and category):
@@ -287,7 +339,11 @@ def import_corrections(repo, path, scanner=None) -> dict:
     """Update the master from a corrected unmatched workbook. Incomplete rows are skipped."""
     ws = _open(path).active
     rows = list(ws.iter_rows(max_col=3, values_only=True))
-    if ws.title != UNMATCHED_FOLDER or not rows or tuple(str(v or "").strip() for v in rows[0]) != UNMATCHED_HEADERS:
+    if (
+        ws.title != UNMATCHED_FOLDER
+        or not rows
+        or tuple(str(v or "").strip() for v in rows[0]) != UNMATCHED_HEADERS
+    ):
         raise BseError("E-FILE-FORMAT", "not an unmatched items workbook")
     ph = repo.ph
 
@@ -308,15 +364,22 @@ def import_corrections(repo, path, scanner=None) -> dict:
                 updated += 1
                 continue
             if repo._execute(f"SELECT 1 FROM vendor_master WHERE match_key={ph}", (key,)):
-                repo._execute(f"UPDATE vendor_master SET vendor_name={ph},category={ph} WHERE match_key={ph}",
-                              (str(vendor), str(category), key))
+                repo._execute(
+                    f"UPDATE vendor_master SET vendor_name={ph},category={ph} WHERE match_key={ph}",
+                    (str(vendor), str(category), key),
+                )
             else:
-                order = repo._execute("SELECT COALESCE(MAX(sort_order),-1)+1 FROM vendor_master")[0][0]
+                order = repo._execute("SELECT COALESCE(MAX(sort_order),-1)+1 FROM vendor_master")[
+                    0
+                ][0]
                 repo._execute(
                     "INSERT INTO vendor_master (sort_order,description,match_key,vendor_name,category) "
-                    f"VALUES ({ph},{ph},{ph},{ph},{ph})", (order, stored, key, str(vendor), str(category)))
+                    f"VALUES ({ph},{ph},{ph},{ph},{ph})",
+                    (order, stored, key, str(vendor), str(category)),
+                )
             updated += 1
         return {"updated": updated, "skipped": skipped}
+
     return _transaction(repo, work)
 
 
@@ -324,13 +387,18 @@ def import_bank_mapping(repo, source: str, path, scanner=None) -> int:
     """Load one bank's description mapping from a workbook with the unmatched-items headings."""
     rows = list(_open(path).active.iter_rows(max_col=3, values_only=True))
     if not rows or tuple(str(v or "").strip() for v in rows[0]) != UNMATCHED_HEADERS:
-        raise BseError("E-FILE-FORMAT", "expected the headings Transaction Name, Vendor Name, Category")
+        raise BseError(
+            "E-FILE-FORMAT", "expected the headings Transaction Name, Vendor Name, Category"
+        )
 
     def work():
         saved = 0
         for name, vendor, category in rows[1:]:
             if _clean(name) and _clean(vendor) and _clean(category):
-                set_bank_mapping(repo, source, _stored(str(name), scanner), str(vendor), str(category))
+                set_bank_mapping(
+                    repo, source, _stored(str(name), scanner), str(vendor), str(category)
+                )
                 saved += 1
         return saved
+
     return _transaction(repo, work)

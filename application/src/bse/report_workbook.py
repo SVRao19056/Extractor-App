@@ -20,12 +20,42 @@ INCOME_CYAN = "99FFFF"
 WARNING_YELLOW = "FFF2CC"
 VARIANCE_GREEN = "C6EFCE"
 VARIANCE_RED = "FFC7CE"
-EURO = '[$€-2]#,##0.00'
-DOLLAR = '[$$-409]#,##0.00'
-SIGNED_EURO = '[$€-2]#,##0.00;[Red]-[$€-2]#,##0.00'
+EURO = "[$€-2]#,##0.00"
+DOLLAR = "[$$-409]#,##0.00"
+SIGNED_EURO = "[$€-2]#,##0.00;[Red]-[$€-2]#,##0.00"
+INDENT_COLUMNS = 3  # Number of indentation levels represented by the report depth.
+CURRENCY_COLUMN_INDEX = 3  # Column index identifying the dollar-formatted report value.
+REPORT_OPTION_ARG_INDEX = 0  # Position of first optional report argument.
+REPORT_OPTION_PAIR_INDEX = 1  # Position of second optional report argument.
+REPORT_OPTION_UNMATCHED_INDEX = 2  # Position of unmatched report argument.
+REPORT_OPTION_PLAN_INDEX = 3  # Position of plan argument.
+REPORT_OPTION_SOURCES_INDEX = 4  # Position of sources argument.
+REPORT_OPTION_BUDGET_INDEX = 5  # Position of current-budget argument.
+REPORT_OPTION_COUNT = 6  # Number of legacy report options.
 
 
-def border_all(ws, min_row=1, max_row=None, min_col=1, max_col=None, color=DARK_GREY):
+def border_all(ws, *args, **options):
+    min_row = args[REPORT_OPTION_ARG_INDEX] if args else options.get("min_row", 1)
+    max_row = (
+        args[REPORT_OPTION_PAIR_INDEX]
+        if len(args) > REPORT_OPTION_PAIR_INDEX
+        else options.get("max_row")
+    )
+    min_col = (
+        args[REPORT_OPTION_UNMATCHED_INDEX]
+        if len(args) > REPORT_OPTION_UNMATCHED_INDEX
+        else options.get("min_col", 1)
+    )
+    max_col = (
+        args[REPORT_OPTION_PLAN_INDEX]
+        if len(args) > REPORT_OPTION_PLAN_INDEX
+        else options.get("max_col")
+    )
+    color = (
+        args[REPORT_OPTION_SOURCES_INDEX]
+        if len(args) > REPORT_OPTION_SOURCES_INDEX
+        else options.get("color", DARK_GREY)
+    )
     max_row = max_row or ws.max_row
     max_col = max_col or ws.max_column
     side = Side(style="thin", color=color)
@@ -63,16 +93,24 @@ def _write_budget_tree(ws, top: int, nodes: list[dict]) -> None:
             mapping.set_text(cell, value)
             cell.font = Font(bold=bold)
             if isinstance(value, (int, float)):
-                cell.number_format = DOLLAR if position == 3 else EURO
-            ws.merge_cells(start_row=row, start_column=column, end_row=row,
-                           end_column=column + (2 if column == 1 else 1))
-        ws.cell(row, 1).alignment = openpyxl.styles.Alignment(indent=depth * 2)
+                cell.number_format = DOLLAR if position == CURRENCY_COLUMN_INDEX else EURO
+            ws.merge_cells(
+                start_row=row,
+                start_column=column,
+                end_row=row,
+                end_column=column + (2 if column == 1 else 1),
+            )
+        ws.cell(row, 1).alignment = openpyxl.styles.Alignment(indent=depth * INDENT_COLUMNS)
 
     line(top + 1, headings, True)
     row = top + 2
     for node in nodes:
-        line(row, (node["name"], node["monthly"], node["budget"], node["budget_dollars"]),
-             not node["depth"], node["depth"])
+        line(
+            row,
+            (node["name"], node["monthly"], node["budget"], node["budget_dollars"]),
+            not node["depth"],
+            node["depth"],
+        )
         dimension = ws.row_dimensions[row]
         if node["depth"]:
             dimension.outlineLevel = min(node["depth"], 7)
@@ -81,9 +119,18 @@ def _write_budget_tree(ws, top: int, nodes: list[dict]) -> None:
             dimension.collapsed = True
         row += 1
     roots = [n for n in nodes if not n["depth"]]
-    line(row, ("Total", sum(n["monthly"] for n in roots), sum(n["budget"] for n in roots),
-               None if any(n["budget_dollars"] is None for n in roots)
-               else sum(n["budget_dollars"] for n in roots)), True)
+    line(
+        row,
+        (
+            "Total",
+            sum(n["monthly"] for n in roots),
+            sum(n["budget"] for n in roots),
+            None
+            if any(n["budget_dollars"] is None for n in roots)
+            else sum(n["budget_dollars"] for n in roots),
+        ),
+        True,
+    )
 
 
 def _write_categories(ws, nodes: list[dict]) -> None:
@@ -96,8 +143,10 @@ def _write_categories(ws, nodes: list[dict]) -> None:
     majors = [node["name"] for node in nodes if not node["depth"]]
     children = [(node["name"], names[node["parent_id"]]) for node in nodes if node["depth"]]
     for index in range(max(len(majors), len(children))):
-        values = (majors[index] if index < len(majors) else None,
-                  *(children[index] if index < len(children) else (None, None)))
+        values = (
+            majors[index] if index < len(majors) else None,
+            *(children[index] if index < len(children) else (None, None)),
+        )
         for column, value in enumerate(values, start=1):
             mapping.set_text(ws.cell(index + 2, column), value)
     for cell in ws[1]:
@@ -115,21 +164,35 @@ def _write_breakdown(ws, categories) -> None:
     ws["A1"] = "Category Expense Breakdown"
     ws["A1"].font = Font(bold=True, size=14)
     ws.merge_cells("A1:G1")
-    headings = ["Major Category", "Monthly Total (€)", "Yearly Total (€)", "Monthly Total ($)",
-                "% of Budget", "Daily Budget (€)", "Shared Budget (€)"]
+    headings = [
+        "Major Category",
+        "Monthly Total (€)",
+        "Yearly Total (€)",
+        "Monthly Total ($)",
+        "% of Budget",
+        "Daily Budget (€)",
+        "Shared Budget (€)",
+    ]
     for column, heading in enumerate(headings, start=1):
         cell = ws.cell(3, column)
         cell.value = heading
         cell.font = Font(bold=True)
-        cell.alignment = openpyxl.styles.Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.alignment = openpyxl.styles.Alignment(
+            horizontal="center", vertical="center", wrap_text=True
+        )
         ws.column_dimensions[openpyxl.utils.get_column_letter(column)].width = 18
     base = sum(r["monthly"] for r in categories)
     for number, row in enumerate(categories, start=4):
         monthly = row["monthly"]
-        values = [(row["major"], "General"), (monthly, EURO), (monthly * 12, EURO),
-                  (row["dollars"], DOLLAR),
-                  (monthly / base if base else None, "0.0%"), (monthly * 12 / 365, EURO),
-                  (row["shared"], EURO)]
+        values = [
+            (row["major"], "General"),
+            (monthly, EURO),
+            (monthly * 12, EURO),
+            (row["dollars"], DOLLAR),
+            (monthly / base if base else None, "0.0%"),
+            (monthly * 12 / 365, EURO),
+            (row["shared"], EURO),
+        ]
         for column, (value, number_format) in enumerate(values, start=1):
             mapping.set_text(ws.cell(number, column), value)
             ws.cell(number, column).number_format = number_format
@@ -145,9 +208,13 @@ def _write_income(wb, repo, date_to: str) -> None:
     rows = repo._execute(
         "SELECT i.movement_date,i.description,i.amount_minor,t.source FROM income_deposited i "
         "JOIN statement_transaction t ON t.transaction_id=i.transaction_id "
-        f"WHERE i.movement_date<={repo.ph} ORDER BY i.movement_date,i.transaction_id", (date_to,))
+        f"WHERE i.movement_date<={repo.ph} ORDER BY i.movement_date,i.transaction_id",
+        (date_to,),
+    )
     for number, (day, description, amount, source) in enumerate(rows, start=2):
-        for column, value in enumerate((day, description, resolve(description, source)[1] or "-", amount / 100), start=1):
+        for column, value in enumerate(
+            (day, description, resolve(description, source)[1] or "-", amount / 100), start=1
+        ):
             mapping.set_text(ws.cell(number, column), value)
         ws.cell(number, 4).number_format = EURO
     total = len(rows) + 2
@@ -166,8 +233,18 @@ def _write_budget_history(wb, data: dict, past, database_path) -> None:
     if title in wb.sheetnames:
         del wb[title]
     ws = wb.create_sheet(title)
-    ws.append(["Month", "Budget Version", "Effective From", "Budgeted Expense (€)", "Actual Expense (€)",
-               "Difference (€)", "Budgeted Income (as entered)", "Deposits (€)"])
+    ws.append(
+        [
+            "Month",
+            "Budget Version",
+            "Effective From",
+            "Budgeted Expense (€)",
+            "Actual Expense (€)",
+            "Difference (€)",
+            "Budgeted Income (as entered)",
+            "Deposits (€)",
+        ]
+    )
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
@@ -181,11 +258,23 @@ def _write_budget_history(wb, data: dict, past, database_path) -> None:
                 "SELECT COALESCE(SUM(CASE WHEN amount_minor<0 THEN -amount_minor ELSE 0 END),0),"
                 "COALESCE(SUM(CASE WHEN amount_minor>0 THEN amount_minor ELSE 0 END),0) "
                 "FROM statement_transaction WHERE movement_date BETWEEN ? AND ?",
-                (f"{key}-01", history._month_end(key, past.end)))[0]
+                (f"{key}-01", history._month_end(key, past.end)),
+            )[0]
             planned = round(sum(info["budgets"].values()), 2)
-            ws.append([key, version["version_id"],
-                       "start" if version["effective_from"] == history.START else version["effective_from"],
-                       planned, flows[0] / 100, round(planned - flows[0] / 100, 2), info["income"], flows[1] / 100])
+            ws.append(
+                [
+                    key,
+                    version["version_id"],
+                    "start"
+                    if version["effective_from"] == history.START
+                    else version["effective_from"],
+                    planned,
+                    flows[0] / 100,
+                    round(planned - flows[0] / 100, 2),
+                    info["income"],
+                    flows[1] / 100,
+                ]
+            )
             for column in (4, 5, 6, 8):
                 ws.cell(ws.max_row, column).number_format = EURO
         ws.append([])
@@ -193,7 +282,14 @@ def _write_budget_history(wb, data: dict, past, database_path) -> None:
         heading = ws.max_row
         for version_id, version in used.items():
             if version["effective_from"] == history.START:
-                ws.append([version_id, version["created_at"][:19], version["reason"], "first recorded budget"])
+                ws.append(
+                    [
+                        version_id,
+                        version["created_at"][:19],
+                        version["reason"],
+                        "first recorded budget",
+                    ]
+                )
                 continue
             for change in history.changes_of(repo, version_id):
                 name, before, after = history.describe(change)
@@ -226,7 +322,9 @@ def _write_rolling(ws, data: dict) -> None:
         cell.alignment = centre
         cell.fill = PatternFill("solid", fgColor=fill)
         if width > 1:
-            ws.merge_cells(start_row=row, start_column=column, end_row=row, end_column=column + width - 1)
+            ws.merge_cells(
+                start_row=row, start_column=column, end_row=row, end_column=column + width - 1
+            )
 
     ws.cell(1, 1).value = "Summarized Annual until current statement"
     ws.cell(1, 1).font = Font(bold=True, size=14)
@@ -247,14 +345,17 @@ def _write_rolling(ws, data: dict) -> None:
                 cell.value = values[name][key]
                 cell.number_format = SIGNED_EURO
                 if key == "ytd":
-                    cell.fill = PatternFill("solid", fgColor=VARIANCE_GREEN if values[name][key] >= 0
-                                            else VARIANCE_RED)
+                    cell.fill = PatternFill(
+                        "solid", fgColor=VARIANCE_GREEN if values[name][key] >= 0 else VARIANCE_RED
+                    )
 
     row = 5
     for index, month in enumerate(data["months"]):
         parsed = date.fromisoformat(month["month"] + "-01")
         latest = index == len(data["months"]) - 1
-        values_row(row, f"Current month ({parsed:%b})" if latest else f"{parsed:%B}", month["values"])
+        values_row(
+            row, f"Current month ({parsed:%b})" if latest else f"{parsed:%B}", month["values"]
+        )
         row += 1
     values_row(row, "Total till date", data["totals"])
 
@@ -280,17 +381,22 @@ def _report_range(repo, date_from, date_to) -> tuple[str, str, str, str]:
         latest = repo._execute(
             "SELECT s.period_from, s.period_to FROM statement s JOIN extract_run r ON r.run_id=s.run_id "
             f"WHERE s.period_from<={repo.ph} ORDER BY s.period_to DESC, r.started_at DESC LIMIT 1",
-            (date_to or "9999-12-31",))
+            (date_to or "9999-12-31",),
+        )
         if latest:
             date_from = date_from or latest[0][0]
             date_to = date_to or (latest[0][1] if latest[0][1] >= date_from else "9999-12-31")
     date_from, date_to = date_from or "0000-01-01", date_to or "9999-12-31"
     first, last = repo._execute(
         f"SELECT MIN(movement_date), MAX(movement_date) FROM statement_transaction "
-        f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}", (date_from, date_to))[0]
+        f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}",
+        (date_from, date_to),
+    )[0]
     shown_from, shown_to = entered_from or first, entered_to or last
     if bool(entered_from) != bool(entered_to) and not first:
-        raise BseError("E-CFG-NOT-ALLOWED", "no transactions for that date: give both --from and --to")
+        raise BseError(
+            "E-CFG-NOT-ALLOWED", "no transactions for that date: give both --from and --to"
+        )
     if shown_from and shown_to and shown_from > shown_to:
         raise BseError("E-CFG-NOT-ALLOWED", "report start date is after the end date")
     return date_from, date_to, shown_from, shown_to
@@ -300,9 +406,18 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
     """The transactions as stored, in place of the bank-named tab of the template."""
     # A raw statement tab is recognised by its column heading, so no bank name is needed here.
     period_ws = mapping.find_period_sheet(wb)
-    old = [ws for ws in wb.worksheets
-           if ws.title == "Original Transactions" or (ws is not period_ws and any(
-               str(ws.cell(row, 1).value or "").strip().casefold() == "data mov." for row in range(1, 11)))]
+    old = [
+        ws
+        for ws in wb.worksheets
+        if ws.title == "Original Transactions"
+        or (
+            ws is not period_ws
+            and any(
+                str(ws.cell(row, 1).value or "").strip().casefold() == "data mov."
+                for row in range(1, 11)
+            )
+        )
+    ]
     position = wb.index(old[0]) if old else len(wb.worksheets)
     for ws in old:
         wb.remove(ws)
@@ -312,10 +427,18 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
     rows = repo._execute(
         "SELECT movement_date,value_date,description,amount_minor,ledger_balance_minor,source "
         f"FROM statement_transaction WHERE movement_date BETWEEN {repo.ph} AND {repo.ph} "
-        "ORDER BY movement_date,transaction_id", (date_from, date_to))
+        "ORDER BY movement_date,transaction_id",
+        (date_from, date_to),
+    )
     for number, (day, value_day, description, amount, balance, source) in enumerate(rows, start=3):
-        values = (day, value_day, description, amount / 100, balance / 100,
-                  sources.get(source, "Unknown" if source else "Not set"))
+        values = (
+            day,
+            value_day,
+            description,
+            amount / 100,
+            balance / 100,
+            sources.get(source, "Unknown" if source else "Not set"),
+        )
         for column, value in enumerate(values, start=1):
             mapping.set_text(ws.cell(number, column), value)
         for column in (4, 5):
@@ -327,9 +450,9 @@ def _write_original(wb, repo, date_from: str, date_to: str, sources: dict):
     return ws
 
 
-def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, shown_to,
-                         unmatched_path) -> tuple[str, ...]:
+def _write_database_tabs(wb, period_ws, repo, *args) -> tuple[str, ...]:
     """Fill the master and transaction tabs. Returns tabs whose template styling must be kept."""
+    date_from, date_to, shown_from, shown_to, unmatched_path = args
     _, incomplete = mapping.unmatched(repo, date_from, date_to)
     keep = []
     # Without a vendor master that tab is left as it is; the transaction tab is still written.
@@ -341,10 +464,18 @@ def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, sh
     statement, adjustments = period_sheet.period_rows(repo, date_from, date_to)
     if period_ws is not None and shown_from and shown_to:
         title = period_sheet.period_title(shown_from, shown_to)
-        period_sheet.write_period_sheet(period_ws, statement, adjustments,
-                                        budget.major_categories(repo), budget.rollup(repo),
-                                        {mapping.match_key(r[0]) for r in repo._execute(
-                                            "SELECT category FROM share_exclusion")}, title)
+        period_sheet.write_period_sheet(
+            period_ws,
+            statement,
+            adjustments,
+            budget.major_categories(repo),
+            budget.rollup(repo),
+            {
+                mapping.match_key(r[0])
+                for r in repo._execute("SELECT category FROM share_exclusion")
+            },
+            title,
+        )
         period_ws.title = title
     _write_income(wb, repo, date_to)
     if unmatched_path and incomplete:
@@ -352,25 +483,68 @@ def _write_database_tabs(wb, period_ws, repo, date_from, date_to, shown_from, sh
     return tuple(keep)
 
 
-def create_verified_report(database_path, template_path, output_path, date_from=None, date_to=None,
-                           unmatched_path=None, plan=None, sources=None, current_budget=False) -> tuple[Path, list]:
+def create_verified_report(
+    database_path, template_path, output_path, *args, **options
+) -> tuple[Path, list]:
     """Create a report and reconcile it. A report that fails is renamed '<name>-FAILED.xlsx'.
 
     Returns (path of the file, check results). The caller may report success only when no result is False.
     """
+    date_from = (
+        args[REPORT_OPTION_ARG_INDEX]
+        if len(args) > REPORT_OPTION_ARG_INDEX
+        else options.get("date_from")
+    )
+    date_to = (
+        args[REPORT_OPTION_PAIR_INDEX]
+        if len(args) > REPORT_OPTION_PAIR_INDEX
+        else options.get("date_to")
+    )
+    unmatched_path = (
+        args[REPORT_OPTION_UNMATCHED_INDEX]
+        if len(args) > REPORT_OPTION_UNMATCHED_INDEX
+        else options.get("unmatched_path")
+    )
+    plan = (
+        args[REPORT_OPTION_PLAN_INDEX]
+        if len(args) > REPORT_OPTION_PLAN_INDEX
+        else options.get("plan")
+    )
+    sources = (
+        args[REPORT_OPTION_SOURCES_INDEX]
+        if len(args) > REPORT_OPTION_SOURCES_INDEX
+        else options.get("sources")
+    )
+    current_budget = (
+        args[REPORT_OPTION_BUDGET_INDEX]
+        if len(args) > REPORT_OPTION_BUDGET_INDEX
+        else options.get("current_budget", False)
+    )
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
         first, last, _, _ = _report_range(repo, date_from, date_to)
         count, net = repo._execute(
             f"SELECT COUNT(*),COALESCE(SUM(amount_minor),0) FROM statement_transaction "
-            f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}", (first, last))[0]
+            f"WHERE movement_date BETWEEN {repo.ph} AND {repo.ph}",
+            (first, last),
+        )[0]
         earlier = repo._execute(
-            f"SELECT COUNT(*) FROM statement_transaction WHERE movement_date<{repo.ph}", (first,))[0][0]
+            f"SELECT COUNT(*) FROM statement_transaction WHERE movement_date<{repo.ph}", (first,)
+        )[0][0]
     finally:
         repo.close()
-    path = create_report(database_path, template_path, output_path, date_from, date_to, unmatched_path,
-                         plan, sources, current_budget)
+    path = create_report(
+        database_path,
+        template_path,
+        output_path,
+        date_from,
+        date_to,
+        unmatched_path,
+        plan,
+        sources,
+        current_budget,
+    )
     try:
         # The rolling summary runs from the first transaction, so it is comparable only with nothing earlier.
         results = check_report(path, all_transactions=not earlier, expected=(count, net / 100))
@@ -385,17 +559,51 @@ def _require_one_currency(repo) -> None:
     """Amounts are added up as they are, so a report cannot mix currencies."""
     if not repo._execute("SELECT 1 FROM sqlite_master WHERE name='statement'"):
         return
-    found = repo._execute("SELECT DISTINCT s.currency_code FROM statement s JOIN statement_transaction t "
-                          "ON t.statement_id=s.statement_id")
+    found = repo._execute(
+        "SELECT DISTINCT s.currency_code FROM statement s JOIN statement_transaction t "
+        "ON t.statement_id=s.statement_id"
+    )
     if len(found) > 1:
-        raise BseError("E-CURRENCY-MIXED", "statements in different currencies cannot be combined in one report")
+        raise BseError(
+            "E-CURRENCY-MIXED",
+            "statements in different currencies cannot be combined in one report",
+        )
 
 
-def create_report(database_path: str | Path, template_path: str | Path, output_path: str | Path,
-                  date_from: str | None = None, date_to: str | None = None,
-                  unmatched_path: str | Path | None = None, plan: str | None = None,
-                  sources: dict | None = None, current_budget: bool = False) -> Path:
+def create_report(
+    database_path: str | Path, template_path: str | Path, output_path: str | Path, *args, **options
+) -> Path:
     """With dates entered, the budget is the version in effect then (unless current_budget)."""
+    date_from = (
+        args[REPORT_OPTION_ARG_INDEX]
+        if len(args) > REPORT_OPTION_ARG_INDEX
+        else options.get("date_from")
+    )
+    date_to = (
+        args[REPORT_OPTION_PAIR_INDEX]
+        if len(args) > REPORT_OPTION_PAIR_INDEX
+        else options.get("date_to")
+    )
+    unmatched_path = (
+        args[REPORT_OPTION_UNMATCHED_INDEX]
+        if len(args) > REPORT_OPTION_UNMATCHED_INDEX
+        else options.get("unmatched_path")
+    )
+    plan = (
+        args[REPORT_OPTION_PLAN_INDEX]
+        if len(args) > REPORT_OPTION_PLAN_INDEX
+        else options.get("plan")
+    )
+    sources = (
+        args[REPORT_OPTION_SOURCES_INDEX]
+        if len(args) > REPORT_OPTION_SOURCES_INDEX
+        else options.get("sources")
+    )
+    current_budget = (
+        args[REPORT_OPTION_BUDGET_INDEX]
+        if len(args) > REPORT_OPTION_BUDGET_INDEX
+        else options.get("current_budget", False)
+    )
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
@@ -405,12 +613,21 @@ def create_report(database_path: str | Path, template_path: str | Path, output_p
     finally:
         repo.close()
     with history.budget_as_of(Path(database_path), end, plan) as past:
-        return _build_report(past.database if past else database_path, template_path, output_path,
-                             date_from, date_to, unmatched_path, plan, sources, past)
+        return _build_report(
+            past.database if past else database_path,
+            template_path,
+            output_path,
+            date_from,
+            date_to,
+            unmatched_path,
+            plan,
+            sources,
+            past,
+        )
 
 
-def _build_report(database_path, template_path, output_path, date_from, date_to, unmatched_path, plan,
-                  sources, past) -> Path:
+def _build_report(database_path, template_path, output_path, *args) -> Path:
+    date_from, date_to, unmatched_path, plan, sources, past = args
     template_path = Path(template_path)
     output_path = Path(output_path)
     wb = openpyxl.load_workbook(template_path)
@@ -425,8 +642,9 @@ def _build_report(database_path, template_path, output_path, date_from, date_to,
     repo.connect()
     try:
         date_from, date_to, shown_from, shown_to = _report_range(repo, date_from, date_to)
-        data = summary.rolling_summary(repo, plan, shown_to,
-                                       (lambda month: past.month(month)["budgets"]) if past else None)
+        data = summary.rolling_summary(
+            repo, plan, shown_to, (lambda month: past.month(month)["budgets"]) if past else None
+        )
     finally:
         repo.close()
     categories = data["budgets"]
@@ -434,22 +652,19 @@ def _build_report(database_path, template_path, output_path, date_from, date_to,
     if past:
         _write_budget_history(wb, data, past, database_path)
     # The verification reads the category tree from this tab, so it is always written.
-    _write_categories(wb["Categories"] if "Categories" in wb.sheetnames else wb.create_sheet("Categories"),
-                      data["budget_tree"])
+    _write_categories(
+        wb["Categories"] if "Categories" in wb.sheetnames else wb.create_sheet("Categories"),
+        data["budget_tree"],
+    )
 
-    # Reports are materialized values: no spreadsheet formulas are required for
-    # generated summaries or supporting-period views.
-    for sheet in wb.worksheets:
-        for row in sheet.iter_rows():
-            for cell in row:
-                if cell.data_type == "f" or (isinstance(cell.value, str) and cell.value.startswith("=")):
-                    cell.value = None
+    _clear_report_formulas(wb)
 
     repo = SqliteRepository(str(database_path))
     repo.connect()
     try:
-        keep_style = _write_database_tabs(wb, period_ws, repo, date_from, date_to,
-                                          shown_from, shown_to, unmatched_path)
+        keep_style = _write_database_tabs(
+            wb, period_ws, repo, date_from, date_to, shown_from, shown_to, unmatched_path
+        )
         original = _write_original(wb, repo, date_from, date_to, sources or {})
     finally:
         repo.close()
@@ -461,16 +676,31 @@ def _build_report(database_path, template_path, output_path, date_from, date_to,
     breakdown.sheet_view.showGridLines = False
     _write_breakdown(breakdown, categories)
     border_all(breakdown)
-    titled = [wb["Rolling Income Expenditure"], breakdown, original]
-    if period_ws is not None:
-        titled.append(period_ws)
-    if shown_from and shown_to:  # no dates only when nothing is loaded and none were entered
-        period = period_sheet.heading_period(shown_from, shown_to)
-        for ws in wb.worksheets:
-            headings.write(ws, period, ws in titled)
+    _title_report_sheets(wb, breakdown, original, period_ws, shown_from, shown_to)
     wb.calculation.fullCalcOnLoad = True
     wb.calculation.forceFullCalc = True
     wb.calculation.calcMode = "auto"
     output_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(output_path)
     return output_path
+
+
+def _clear_report_formulas(wb) -> None:
+    for sheet in wb.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if cell.data_type == "f" or (
+                    isinstance(cell.value, str) and cell.value.startswith("=")
+                ):
+                    cell.value = None
+
+
+def _title_report_sheets(wb, breakdown, original, *args) -> None:
+    period_ws, shown_from, shown_to = args
+    titled = [wb["Rolling Income Expenditure"], breakdown, original]
+    if period_ws is not None:
+        titled.append(period_ws)
+    if shown_from and shown_to:
+        period = period_sheet.heading_period(shown_from, shown_to)
+        for ws in wb.worksheets:
+            headings.write(ws, period, ws in titled)

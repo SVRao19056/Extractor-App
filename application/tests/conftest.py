@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 DIAGNOSTICS_DIR = Path("memory-diagnostics")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 # Hook: Registers the `limit_memory` marker as a harmless no-op on Windows

@@ -11,6 +11,8 @@ from bse.errors import BseError
 from bse.persistence import open_repository
 from bse.pipeline import run_extract
 
+HASH_HEX_LENGTH = 64  # Test assertion for SHA-256 hexadecimal output length.
+
 
 class BankSecurityTests(unittest.TestCase):
     """Strict settings: a statement loads only when its account is registered to the bank it is filed under."""
@@ -25,8 +27,14 @@ class BankSecurityTests(unittest.TestCase):
         self.context = self.env.context(self.settings)
 
     def extract(self, name="statement.xlsx", **kwargs):
-        return run_extract(self.settings, self.context, name, environ=self.env.environ,
-                           defer_file_routing=True, **kwargs)
+        return run_extract(
+            self.settings,
+            self.context,
+            name,
+            environ=self.env.environ,
+            defer_file_routing=True,
+            **kwargs,
+        )
 
     def count(self):
         return self.env.sql("SELECT COUNT(*) FROM statement_transaction")[0][0]
@@ -38,8 +46,10 @@ class BankSecurityTests(unittest.TestCase):
         self.assertEqual("DRY_RUN", self.extract(enrol_account=True).status)
         self.assertEqual(0, self.count())
         self.assertEqual("COMPLETED", self.extract().status)
-        ((source, account, holder),) = self.env.sql("SELECT source,account_hash,holder_hash FROM bank_account")
-        self.assertTrue(all(len(v) == 64 for v in (source, account, holder)))
+        ((source, account, holder),) = self.env.sql(
+            "SELECT source,account_hash,holder_hash FROM bank_account"
+        )
+        self.assertTrue(all(len(v) == HASH_HEX_LENGTH for v in (source, account, holder)))
 
     # The same account filed under another bank, or with another holder, is rejected.
     def test_wrong_bank_and_wrong_holder_are_rejected(self):
@@ -71,9 +81,12 @@ class BankSecurityTests(unittest.TestCase):
     def watch(self):
         class Stop(Exception):
             pass
+
         polls = mock.patch.object(watcher.time, "sleep", side_effect=[None, None, None, Stop()])
         with polls, contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(Stop):
-            watcher.watch_inbox(self.settings, self.context, environ=self.env.environ, poll_seconds=1)
+            watcher.watch_inbox(
+                self.settings, self.context, environ=self.env.environ, poll_seconds=1
+            )
         return out.getvalue()
 
     # A statement in a bank's folder is loaded as that bank's.
@@ -87,7 +100,7 @@ class BankSecurityTests(unittest.TestCase):
 
     # Beyond the hourly limit files wait, unread, and no backup is made for them.
     def test_hourly_limit_leaves_files_waiting(self):
-        self.extract()                                  # one rejected run counts towards the limit
+        self.extract()  # one rejected run counts towards the limit
         self.settings.security["max_statements_per_hour"] = 1
         self.assertIn("hourly limit reached", self.watch())
         self.assertTrue((self.env.inbox / "statement.xlsx").is_file())

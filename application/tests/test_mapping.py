@@ -18,7 +18,15 @@ def budget_workbook(path):
     ws.append(["Health", "Health\nInsurance", "Health"])
     ws.append(["Grocery", "Food", "Grocery"])
     plan = wb.create_sheet("Plan A")
-    plan.append(["Item Description", "Major Category", "Minor Category", "Payment Frequency", "Amt\n per Freq (€)"])
+    plan.append(
+        [
+            "Item Description",
+            "Major Category",
+            "Minor Category",
+            "Payment Frequency",
+            "Amt\n per Freq (€)",
+        ]
+    )
     plan.append(["Food shop", "Grocery", "Food", "Monthly", 200])
     plan.append([])
     plan.append(["Major Category", "Monthly Total (€)", "Shared Budget"])
@@ -31,8 +39,17 @@ def manual_workbook(path):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Conversion Ranges"
-    ws.append(["Transaction Name", "Vendor Name", "Category", "FallBack for vendor",
-               "Fallback for Category ", "UnMatched items", "Ignore List"])
+    ws.append(
+        [
+            "Transaction Name",
+            "Vendor Name",
+            "Category",
+            "FallBack for vendor",
+            "Fallback for Category ",
+            "UnMatched items",
+            "Ignore List",
+        ]
+    )
     ws.append(["COMPRA   LIDL", None, None, "LIDL", "Grocery", None, "Adjustments"])
     ws.append(["Sat Market", None, None, "Grocery", "Grocery"])
     period = wb.create_sheet("Dec 1 to Dec 2")
@@ -63,15 +80,24 @@ class MappingTests(unittest.TestCase):
         con_sql = self.repo._execute
         con_sql("PRAGMA foreign_keys = OFF")
         for row_no, (description, amount) in enumerate(
-                [("COMPRA LIDL", -1000), ("COMPRA   NEW SHOP", -250), ("TR-IPS-Lucy", 9000)], start=1):
-            con_sql("INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
-                    "amount_minor,ledger_balance_minor,row_fingerprint) VALUES ('s',?,?,?,?,?,0,?)",
-                    (row_no, "2026-12-02", "2026-12-02", description, amount, str(row_no)))
+            [("COMPRA LIDL", -1000), ("COMPRA   NEW SHOP", -250), ("TR-IPS-Lucy", 9000)], start=1
+        ):
+            con_sql(
+                "INSERT INTO statement_transaction (statement_id,row_no,movement_date,value_date,description,"
+                "amount_minor,ledger_balance_minor,row_fingerprint) VALUES ('s',?,?,?,?,?,0,?)",
+                (row_no, "2026-12-02", "2026-12-02", description, amount, str(row_no)),
+            )
 
     def report(self, name):
         unmatched = self.env.tmp / f"{name}-unmatched.xlsx"
-        output = create_report(self.env.db, self.manual, self.env.tmp / f"{name}.xlsx",
-                               "2026-12-01", "2026-12-02", unmatched)
+        output = create_report(
+            self.env.db,
+            self.manual,
+            self.env.tmp / f"{name}.xlsx",
+            "2026-12-01",
+            "2026-12-02",
+            unmatched,
+        )
         return openpyxl.load_workbook(output), unmatched
 
     # Verifies vendor/category lookup resolves at report time, surfaces unmatched items and preserves ignore patterns.
@@ -81,7 +107,9 @@ class MappingTests(unittest.TestCase):
         self.assertEqual((None, None), resolve("COMPRA   NEW SHOP"))
         wb, unmatched = self.report("first")
         self.assertEqual(5, wb["Conversion Ranges"].max_column)
-        self.assertEqual(["adjustments"], [p.casefold() for p in mapping.ignore_patterns(self.repo)])
+        self.assertEqual(
+            ["adjustments"], [p.casefold() for p in mapping.ignore_patterns(self.repo)]
+        )
         items = openpyxl.load_workbook(unmatched).active
         self.assertEqual("COMPRA   NEW SHOP", items["A2"].value)
 
@@ -97,15 +125,19 @@ class MappingTests(unittest.TestCase):
         dropped = folder / "fixed.xlsx"
         wb.save(dropped)
         settings = self.env.settings()
-        self.assertEqual("processed", intake.handle(settings, dropped, intake.UNMATCHED, folder,
-                                                    environ=self.env.environ))
+        self.assertEqual(
+            "processed",
+            intake.handle(settings, dropped, intake.UNMATCHED, folder, environ=self.env.environ),
+        )
         self.assertFalse(dropped.exists())
         report, again = self.report("second")
         conversion = report["Conversion Ranges"]
         self.assertFalse(again.exists())
         self.assertEqual(5, conversion.max_column)
-        self.assertEqual(["COMPRA   NEW SHOP", "Shop", "Restaurant", "Shop", "Restaurant"],
-                         [conversion.cell(5, c).value for c in range(1, 6)])
+        self.assertEqual(
+            ["COMPRA   NEW SHOP", "Shop", "Restaurant", "Shop", "Restaurant"],
+            [conversion.cell(5, c).value for c in range(1, 6)],
+        )
 
     # Verifies period tab heading, adjustments inclusion, breakdown columns and Totals row calculations.
     def test_period_tab_and_category_breakdown(self):
@@ -114,8 +146,10 @@ class MappingTests(unittest.TestCase):
         self.assertEqual("Expenses for the Period: 1 Dec 2026 to 2 Dec 2026", ws["A1"].value)
         self.assertEqual("Expenses in the period (Dec 1 to Dec 2)", ws["F4"].value)
         self.assertEqual(["Health", "Grocery", None], [ws.cell(3, c).value for c in range(7, 10)])
-        self.assertEqual(15.0, ws["H4"].value)       # 10.00 statement + 5.00 adjustment
-        self.assertEqual([None] * 30, [ws.cell(r, c).value for r in (5, 6, 7) for c in range(6, 16)])
+        self.assertEqual(15.0, ws["H4"].value)  # 10.00 statement + 5.00 adjustment
+        self.assertEqual(
+            [None] * 30, [ws.cell(r, c).value for r in (5, 6, 7) for c in range(6, 16)]
+        )
         self.assertEqual("LIDL", ws["D9"].value)
         totals = next(r for r in range(9, 30) if ws.cell(r, 1).value == "Totals")
         self.assertEqual(17.5, ws.cell(totals, 9).value)
@@ -125,8 +159,10 @@ class MappingTests(unittest.TestCase):
 
     # Verifies incoming credits appear in the income_deposited view and Income Deposited tab, not expense columns.
     def test_credits_are_a_view_and_not_category_columns(self):
-        self.assertEqual([("TR-IPS-Lucy", 9000)], self.repo._execute(
-            "SELECT description,amount_minor FROM income_deposited"))
+        self.assertEqual(
+            [("TR-IPS-Lucy", 9000)],
+            self.repo._execute("SELECT description,amount_minor FROM income_deposited"),
+        )
         wb = self.report("first")[0]
         self.assertEqual(90, wb["Income Deposited"]["D3"].value)
 
@@ -141,15 +177,19 @@ class MappingTests(unittest.TestCase):
         mapping.set_rule(self.repo, "lidl", "Lidl PT", "Restaurant")
         self.assertEqual(("Lidl PT", "Restaurant"), mapping.resolver(self.repo)("COMPRA LIDL"))
         conversion = self.report("first")[0]["Conversion Ranges"]
-        self.assertEqual(["Lidl PT", "Restaurant", "LIDL", "Grocery"],
-                         [conversion.cell(3, c).value for c in range(2, 6)])
+        self.assertEqual(
+            ["Lidl PT", "Restaurant", "LIDL", "Grocery"],
+            [conversion.cell(3, c).value for c in range(2, 6)],
+        )
         mapping.delete_rule(self.repo, "LIDL")
         self.assertEqual(("LIDL", "Grocery"), mapping.resolver(self.repo)("COMPRA LIDL"))
 
     # Verifies a keyword rule matches a description not present in the master and removes it from unmatched items.
     def test_keyword_rule_matches_unknown_description(self):
         mapping.set_rule(self.repo, "new shop", "Shop", "Grocery")
-        self.assertNotIn("COMPRA   NEW SHOP", mapping.unmatched(self.repo, "2026-12-01", "2026-12-02")[1])
+        self.assertNotIn(
+            "COMPRA   NEW SHOP", mapping.unmatched(self.repo, "2026-12-01", "2026-12-02")[1]
+        )
 
     # Verifies formula-like text starting with '=' is written with string data_type to prevent formula injection.
     # Seeding from a workbook without the Ignore List column must not wipe the stored list.
@@ -215,9 +255,9 @@ class MappingTests(unittest.TestCase):
         cws = cwb.active
         cws.title = mapping.UNMATCHED_FOLDER
         cws.append(list(mapping.UNMATCHED_HEADERS))
-        cws.append([None, "V", "C"])                 # blank name: ignored
-        cws.append(["INCOMPLETE", "V", None])        # missing category: skipped
-        cws.append(["COMPRA   LIDL", "L2", "C2"])    # existing master row: updated
+        cws.append([None, "V", "C"])  # blank name: ignored
+        cws.append(["INCOMPLETE", "V", None])  # missing category: skipped
+        cws.append(["COMPRA   LIDL", "L2", "C2"])  # existing master row: updated
         cwb.save(corr)
         result = mapping.import_corrections(self.repo, corr)
         self.assertEqual(result, {"updated": 1, "skipped": 1})

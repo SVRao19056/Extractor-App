@@ -2,6 +2,7 @@
 
 Skipped when Selenium or a browser is not available. Set SELENIUM_HEADED=1 to watch the browser.
 """
+
 import os
 import sys
 import threading

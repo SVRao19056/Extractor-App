@@ -23,8 +23,10 @@ class RedactionTokenTests(unittest.TestCase):
     # A number next to a token, or in brackets that are not a real token, is still masked.
     def test_real_numbers_are_still_masked(self):
         for text in ("[PII:PHONE:912345678901] 123456789012", "[PII:PHONE:123456789012345]"):
-            self.assertNotIn(" 123456789012" if " " in text else "123456789012345",
-                             self.scanner.scan(text, force_redact=True).text)
+            self.assertNotIn(
+                " 123456789012" if " " in text else "123456789012345",
+                self.scanner.scan(text, force_redact=True).text,
+            )
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 The YAML loader is deliberately narrow: only true/false are booleans (so the country code NO stays text), dates
 and "1:30" stay text, duplicate keys and anchors/aliases are refused, and no Python objects can be built.
 """
+
 from __future__ import annotations
 
 import re
@@ -20,14 +21,20 @@ class _Loader(yaml.SafeLoader):
 
 
 _Loader.yaml_implicit_resolvers = {
-    first: [(tag, rx) for tag, rx in found
-            if tag.rsplit(":", 1)[1] not in ("bool", "int", "float", "timestamp")]
-    for first, found in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+    first: [
+        (tag, rx)
+        for tag, rx in found
+        if tag.rsplit(":", 1)[1] not in ("bool", "int", "float", "timestamp")
+    ]
+    for first, found in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
 _Loader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|false)$"), list("tf"))
-_Loader.add_implicit_resolver("tag:yaml.org,2002:int", re.compile(r"^-?(?:0|[1-9][0-9_]*)$"),
-                              list("-0123456789"))
-_Loader.add_implicit_resolver("tag:yaml.org,2002:float", re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]+$"),
-                              list("-0123456789"))
+_Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:int", re.compile(r"^-?(?:0|[1-9][0-9_]*)$"), list("-0123456789")
+)
+_Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:float", re.compile(r"^-?(?:0|[1-9][0-9]*)\.[0-9]+$"), list("-0123456789")
+)
 
 
 def _mapping(loader, node, deep=False):

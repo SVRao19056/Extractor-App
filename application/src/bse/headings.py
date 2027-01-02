@@ -1,4 +1,5 @@
 """The statement period in the title heading of every report tab."""
+
 from __future__ import annotations
 
 import re
@@ -15,7 +16,12 @@ def _shift(ws, rows: int) -> None:
         ws.unmerge_cells(str(cells))
     ws.insert_rows(1) if rows > 0 else ws.delete_rows(1)
     for min_col, min_row, max_col, max_row in merged:
-        ws.merge_cells(start_row=min_row + rows, start_column=min_col, end_row=max_row + rows, end_column=max_col)
+        ws.merge_cells(
+            start_row=min_row + rows,
+            start_column=min_col,
+            end_row=max_row + rows,
+            end_column=max_col,
+        )
 
 
 def remove_added(ws) -> None:

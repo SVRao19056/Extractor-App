@@ -8,6 +8,7 @@ Keys are never printed. The tool reads them from ~/.config/bse/dev.env (created 
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import shutil
 import sqlite3
@@ -20,6 +21,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "application"
 KEY_DIR = Path(os.path.expanduser(os.environ.get("BSE_KEY_DIR", "~/.config/bse")))
+sys.path[:0] = [str(APP / "src"), str(APP / "tests")]
+helpers = importlib.import_module("helpers")
+ACCOUNT = helpers.ACCOUNT
+HOLDER = helpers.HOLDER
+TXNS = helpers.TXNS
+make_workbook = helpers.make_workbook
 
 
 def base_env(home: Path | None = None) -> dict:
@@ -161,7 +168,9 @@ def write_user_settings(path: Path) -> None:
     # the example points at a PII word list that does not exist yet: leave it out until the developer creates one
     path.write_text(
         "\n".join(
-            line for line in text.splitlines() if not line.strip().startswith("rules_file")
+            line
+            for line in text.splitlines()
+            if not line.strip().startswith("rules_file")
         )
         + "\n",
         encoding="utf-8",
@@ -209,14 +218,6 @@ def cmd_reset(a) -> int:
 
 def cmd_smoke(a) -> int:
     """Isolated end-to-end run in a temporary home folder: keys, settings, migration, extract, duplicate, audit."""
-    sys.path[:0] = [str(APP / "src"), str(APP / "tests")]
-    from helpers import (
-        ACCOUNT,
-        HOLDER,
-        TXNS,
-        make_workbook,
-    )  # synthetic fixture builder
-
     home = Path(tempfile.mkdtemp(prefix="extraction_app_smoke_"))
     env = base_env(home)
     try:

@@ -1,11 +1,17 @@
 """M3: input guard and read-only workbook access (SEC-04, SEC-05). The workbook is untrusted."""
+
 from __future__ import annotations
 
 import hashlib
 import zipfile
 from pathlib import Path
 
+import openpyxl
+import openpyxl.xml as oxml
+
 from .errors import BseError
+
+CONTROL_CHAR_LIMIT = 0x20  # The first printable ASCII character is the control-character boundary.
 
 
 def locate(file_arg: str, inbox: Path) -> Path:
@@ -13,7 +19,7 @@ def locate(file_arg: str, inbox: Path) -> Path:
     inbox_r = Path(inbox).expanduser().resolve()
     candidate = Path(file_arg).expanduser()
     if not candidate.is_absolute() and (candidate.parent == Path(".") or not candidate.exists()):
-        candidate = inbox_r / candidate               # names and '<bank folder>/name' are looked up in the inbox
+        candidate = inbox_r / candidate  # names and '<bank folder>/name' are looked up in the inbox
     if candidate.is_symlink():
         raise BseError("E-FILE-PATH", "symbolic links are not accepted")
     try:
@@ -45,7 +51,10 @@ def check_file(resolved: Path, limits: dict) -> None:
                 if name.startswith("/") or "\\" in name or ".." in name.split("/"):
                     raise BseError("E-FILE-STRUCTURE", "unsafe entry name")
                 total += info.file_size
-                if info.compress_size and info.file_size / info.compress_size > limits["max_compression_ratio"]:
+                if (
+                    info.compress_size
+                    and info.file_size / info.compress_size > limits["max_compression_ratio"]
+                ):
                     raise BseError("E-FILE-STRUCTURE", "compression ratio too high")
                 low = name.lower()
                 if low == "xl/vbaproject.bin":
@@ -79,20 +88,22 @@ def check_cells(rows: list, limits: dict) -> None:
             if isinstance(cell, str):
                 if len(cell) > limits["max_cell_chars"]:
                     raise BseError("E-PARSE-TOO-LONG", "a cell exceeds max_cell_chars")
-                if any(ord(ch) < 0x20 and ch not in "\t\n\r" for ch in cell):
+                if any(ord(ch) < CONTROL_CHAR_LIMIT and ch not in "\t\n\r" for ch in cell):
                     raise BseError("E-PARSE-CONTROL-CHAR", "a cell contains control characters")
 
 
 def read_rows(path: Path, limits: dict, header_row: int) -> list[tuple]:
     """First sheet only, values only, formulas never evaluated. Returns rows from sheet row 1."""
-    import openpyxl
-    import openpyxl.xml as oxml
     if not getattr(oxml, "DEFUSEDXML", False):
-        raise BseError("E-CFG-MISSING", "defusedxml is not active in openpyxl: refusing to parse (fail closed)")
+        raise BseError(
+            "E-CFG-MISSING", "defusedxml is not active in openpyxl: refusing to parse (fail closed)"
+        )
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True, keep_links=False)
     except Exception as exc:  # noqa: BLE001 - message may echo content, so map to a code only
-        raise BseError("E-FILE-STRUCTURE", f"workbook could not be opened ({type(exc).__name__})") from None
+        raise BseError(
+            "E-FILE-STRUCTURE", f"workbook could not be opened ({type(exc).__name__})"
+        ) from None
     try:
         ws = wb.worksheets[0]
         rows: list[tuple] = []
@@ -105,7 +116,9 @@ def read_rows(path: Path, limits: dict, header_row: int) -> list[tuple]:
     except BseError:
         raise
     except Exception as exc:  # noqa: BLE001
-        raise BseError("E-FILE-STRUCTURE", f"sheet could not be read ({type(exc).__name__})") from None
+        raise BseError(
+            "E-FILE-STRUCTURE", f"sheet could not be read ({type(exc).__name__})"
+        ) from None
     finally:
         wb.close()
     check_cells(rows, limits)
