@@ -112,7 +112,10 @@ def main(argv: list[str]) -> int:
             )
         return rc
 
-    key_file = Path(os.path.expanduser(os.environ.get("BSE_KEY_DIR", "~/.config/bse"))) / "dev.env"
+    key_file = (
+        Path(os.path.expanduser(os.environ.get("BSE_KEY_DIR", "~/.config/bse")))
+        / "dev.env"
+    )
     if key_file.is_file():
         for name, value in read_env_file(key_file).items():
             os.environ.setdefault(name, value)

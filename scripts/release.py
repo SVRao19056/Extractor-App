@@ -99,7 +99,9 @@ def build(root: Path, environment: str, source: str, today: date) -> tuple[str, 
     now = records_at(root, source)
     previous = earlier[-1][2] if earlier else None
     before = records_at(root, previous, missing_ok=True) if previous else {}
-    shipped = {i["id"] for items in before.values() for i in items if i["status"] == "Merged"}
+    shipped = {
+        i["id"] for items in before.values() for i in items if i["status"] == "Merged"
+    }
     commit = git(root, "rev-parse", "--short", f"{source}^{{commit}}").strip()
     lines = [
         f"# Release {label}",
@@ -133,7 +135,11 @@ def build(root: Path, environment: str, source: str, today: date) -> tuple[str, 
     for title, _ in RECORDS:
         section(
             title,
-            [i for i in now[title] if i["status"] == "Merged" and i["id"] not in shipped],
+            [
+                i
+                for i in now[title]
+                if i["status"] == "Merged" and i["id"] not in shipped
+            ],
         )
     section(
         "Known open defects",
@@ -173,7 +179,9 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     root = root or Path(__file__).resolve().parents[1]
     try:
         if git(root, "remote").strip():
-            git(root, "fetch", "--quiet", "origin")  # so that labels and history are current
+            git(
+                root, "fetch", "--quiet", "origin"
+            )  # so that labels and history are current
         source = args.source
         try:
             git(root, "rev-parse", "--verify", "--quiet", f"{source}^{{commit}}")
@@ -183,7 +191,10 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
             print(build(root, args.environment, source, date.today())[1])
         else:
             label = create(root, args.environment, source, date.today(), args.push)
-            print(f"release created: {label}" + (" and pushed" if args.push else " (not pushed)"))
+            print(
+                f"release created: {label}"
+                + (" and pushed" if args.push else " (not pushed)")
+            )
         return 0
     except ReleaseError as error:
         print(f"release failed: {error}", file=sys.stderr)

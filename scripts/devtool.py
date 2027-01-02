@@ -51,7 +51,9 @@ def load_dev_env(env: dict, key_dir: Path) -> bool:
     return True
 
 
-def run(cmd: list, env: dict | None = None, cwd: Path | None = None, quiet: bool = False) -> int:
+def run(
+    cmd: list, env: dict | None = None, cwd: Path | None = None, quiet: bool = False
+) -> int:
     if not quiet:
         print("+", " ".join(str(c) for c in cmd), flush=True)
     return subprocess.call([str(c) for c in cmd], env=env or base_env(), cwd=cwd)
@@ -165,7 +167,11 @@ def write_user_settings(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     # the example points at a PII word list that does not exist yet: leave it out until the developer creates one
     path.write_text(
-        "\n".join(line for line in text.splitlines() if not line.strip().startswith("rules_file"))
+        "\n".join(
+            line
+            for line in text.splitlines()
+            if not line.strip().startswith("rules_file")
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -241,7 +247,10 @@ def cmd_smoke(a) -> int:
                     "audit_event",
                 )
             }
-            statuses = [r[0] for r in con.execute("SELECT status FROM extract_run ORDER BY rowid")]
+            statuses = [
+                r[0]
+                for r in con.execute("SELECT status FROM extract_run ORDER BY rowid")
+            ]
         data = db.read_bytes()
         leaks = [
             n
@@ -289,14 +298,18 @@ def main() -> int:
     sub.add_parser(
         "setup", help="create .venv and install the package (needs network)"
     ).set_defaults(fn=cmd_setup)
-    sub.add_parser("init", help="dev keys, user settings, migration").set_defaults(fn=cmd_init)
+    sub.add_parser("init", help="dev keys, user settings, migration").set_defaults(
+        fn=cmd_init
+    )
     b = sub.add_parser("bse", help="run the bse CLI with dev keys loaded")
     b.add_argument("args", nargs=argparse.REMAINDER)
     b.set_defaults(fn=cmd_bse)
     r = sub.add_parser("reset", help="delete the dev database")
     r.add_argument("--yes", action="store_true")
     r.set_defaults(fn=cmd_reset)
-    s = sub.add_parser("smoke", help="isolated end-to-end run with a synthetic statement")
+    s = sub.add_parser(
+        "smoke", help="isolated end-to-end run with a synthetic statement"
+    )
     s.add_argument("--keep", action="store_true")
     s.set_defaults(fn=cmd_smoke)
     a = p.parse_args()
